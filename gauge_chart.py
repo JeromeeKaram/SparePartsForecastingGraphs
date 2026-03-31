@@ -3,12 +3,6 @@ import tkinter as tk
 
 
 class InventoryGaugeChart:
-    def _interpolate_color(self, start: tuple[int, int, int], end: tuple[int, int, int], ratio: float) -> str:
-        red = int(start[0] + (end[0] - start[0]) * ratio)
-        green = int(start[1] + (end[1] - start[1]) * ratio)
-        blue = int(start[2] + (end[2] - start[2]) * ratio)
-        return f"#{red:02x}{green:02x}{blue:02x}"
-
     def draw(self, canvas: tk.Canvas, selected_rows: list[dict]) -> None:
         canvas.delete("all")
         canvas.update_idletasks()
@@ -44,11 +38,13 @@ class InventoryGaugeChart:
         radius = min(width * 0.28, height * 0.55)
         bbox = (cx - radius, cy - radius, cx + radius, cy + radius)
 
-        for step in range(18):
-            segment_start = step * 10
-            color_ratio = (17 - step) / 17 if 17 else 0
-            segment_color = self._interpolate_color((220, 88, 80), (78, 179, 112), color_ratio)
-            canvas.create_arc(bbox, start=segment_start, extent=10, style="arc", outline=segment_color, width=22)
+        color_zones = [
+            (120, 60, "#dc5850"),
+            (60, 60, "#e7b64a"),
+            (0, 60, "#4eb370"),
+        ]
+        for start, extent, color in color_zones:
+            canvas.create_arc(bbox, start=start, extent=extent, style="arc", outline=color, width=22)
 
         needle_angle = 180 - (180 * health_ratio)
         angle_radians = math.radians(needle_angle)
