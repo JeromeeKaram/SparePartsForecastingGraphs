@@ -1,0 +1,250 @@
+import tkinter as tk
+from tkinter import ttk
+import ctypes
+from bar_graph import MonthlyBarGraph
+from gauge_chart import InventoryGaugeChart
+
+
+class Dashboard:
+    TITLE = "Inventory management report by production team leader"
+    INVENTORY_DATA = [
+        {"Item": "Steel Coils", "Category": "Raw Material", "Stock": 140, "Reorder Level": 100, "Used Today": 18, "Team": "Line A", "Lead Time Days": 5},
+        {"Item": "Copper Wire", "Category": "Raw Material", "Stock": 82, "Reorder Level": 90, "Used Today": 14, "Team": "Line B", "Lead Time Days": 7},
+        {"Item": "Bearing Set", "Category": "Components", "Stock": 64, "Reorder Level": 50, "Used Today": 9, "Team": "Line A", "Lead Time Days": 4},
+        {"Item": "Hydraulic Valve", "Category": "Components", "Stock": 28, "Reorder Level": 35, "Used Today": 6, "Team": "Line C", "Lead Time Days": 9},
+        {"Item": "Packaging Box", "Category": "Packaging", "Stock": 210, "Reorder Level": 120, "Used Today": 25, "Team": "Line B", "Lead Time Days": 3},
+        {"Item": "Safety Gloves", "Category": "Consumables", "Stock": 95, "Reorder Level": 60, "Used Today": 11, "Team": "Line C", "Lead Time Days": 2},
+    ]
+
+    def __init__(self) -> None:
+        self.rows = self.prepare_data()
+        self.spare_parts = ["ALL"] + [item["Item"] for item in self.rows]
+        self.metric_vars: dict[str, tk.StringVar] = {}
+        self.chart_canvas: tk.Canvas | None = None
+        self.fuel_canvas: tk.Canvas | None = None
+        self.bar_graph = MonthlyBarGraph()
+        self.gauge_chart = InventoryGaugeChart()
+
+        self.root = tk.Tk()
+        self.root.title(self.TITLE)
+        self.root.configure(bg="#eef3f8")
+        self.root.state("zoomed")
+        self.disable_maximize_button()
+
+    def disable_maximize_button(self) -> None:
+        if self.root.tk.call("tk", "windowingsystem") != "win32":
+            return
+
+        self.root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
+        style = ctypes.windll.user32.GetWindowLongW(hwnd, -16)
+        style &= ~0x00010000  # WS_MAXIMIZEBOX
+        ctypes.windll.user32.SetWindowLongW(hwnd, -16, style)
+        ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0027)
+
+    def prepare_data(self) -> list[dict]:
+        enriched = []
+        for item in self.INVENTORY_DATA:
+            row = item.copy()
+            row["Status"] = "Low Stock" if row["Stock"] <= row["Reorder Level"] else "Healthy"
+            enriched.append(row)
+        return enriched
+
+    def get_selected_rows(self) -> list[dict]:
+        selected_item = self.selected_part.get()
+        if selected_item == "ALL":
+            return self.rows
+        return [row for row in self.rows if row["Item"] == selected_item]
+
+    def update_metrics(self, _event=None) -> None:
+        selected_rows = self.get_selected_rows()
+        totals = {
+            "Inventory Available": sum(item["Stock"] for item in selected_rows),
+            "Spares Required": sum(item["Used Today"] for item in selected_rows),
+            "Upcoming Inventory": sum(item["Reorder Level"] for item in selected_rows),
+            "Upcoming Spares Required": sum(item["Lead Time Days"] for item in selected_rows),
+        }
+        for label, value in totals.items():
+            self.metric_vars[label].set(str(value))
+        if self.chart_canvas is not None:
+            self.bar_graph.draw(self.chart_canvas, selected_rows)
+        if self.fuel_canvas is not None:
+            self.gauge_chart.draw(self.fuel_canvas, selected_rows)
+
+    def draw_metric_icon(self, canvas: tk.Canvas, title: str) -> None:
+        canvas.delete("all")
+        canvas.create_oval(8, 8, 52, 52, fill="#ffffff", outline="")
+
+        if title == "Inventory Available":
+            canvas.create_rectangle(18, 22, 42, 40, outline="#3f6ea8", width=2)
+            canvas.create_line(18, 28, 42, 28, fill="#3f6ea8", width=2)
+        elif title == "Spares Required":
+            canvas.create_arc(16, 16, 44, 44, start=20, extent=300, style="arc", outline="#3f8f63", width=3)
+            canvas.create_line(30, 30, 38, 22, fill="#3f8f63", width=3)
+        elif title == "Upcoming Inventory":
+            canvas.create_polygon(30, 14, 46, 44, 14, 44, fill="#d47a64", outline="")
+            canvas.create_text(30, 35, text="!", fill="#ffffff", font=("Segoe UI", 14, "bold"))
+        elif title == "Upcoming Spares Required":
+            canvas.create_oval(16, 16, 44, 44, outline="#8b68b3", width=3)
+            canvas.create_line(30, 30, 30, 21, fill="#8b68b3", width=3)
+            canvas.create_line(30, 30, 38, 34, fill="#8b68b3", width=3)
+
+    def build_metric_card(self, parent: tk.Widget, title: str, value: str, bg: str) -> None:
+        card = tk.Frame(parent, bg=bg, bd=0, highlightthickness=0, padx=16, pady=2)
+        card.pack(side="left", fill="both", expand=True, padx=6)
+
+        content = tk.Frame(card, bg=bg)
+        content.pack(fill="both", expand=True)
+
+        icon_frame = tk.Frame(content, bg=bg, width=64)
+        icon_frame.pack(side="left", fill="y")
+        icon_frame.pack_propagate(False)
+
+        icon_canvas = tk.Canvas(
+            icon_frame,
+            width=60,
+            height=60,
+            bg=bg,
+            highlightthickness=0,
+            bd=0,
+        )
+        icon_canvas.pack(expand=True)
+        self.draw_metric_icon(icon_canvas, title)
+
+        text_frame = tk.Frame(content, bg=bg)
+        text_frame.pack(side="left", fill="both", expand=True)
+
+        tk.Label(text_frame, text=title, font=("Segoe UI", 9, "bold"), fg="#445069", bg=bg).pack(anchor="center")
+        self.metric_vars[title] = tk.StringVar(value=value)
+        tk.Label(
+            text_frame,
+            textvariable=self.metric_vars[title],
+            font=("Segoe UI", 18, "bold"),
+            fg="#152238",
+            bg=bg,
+        ).pack(anchor="center", pady=(0, 0))
+
+    def build(self) -> None:
+        main = tk.Frame(self.root, bg="#eef3f8", padx=24, pady=24)
+        main.pack(fill="both", expand=True)
+
+        tk.Label(
+            main,
+            text=self.TITLE,
+            font=("Segoe UI", 22, "bold"),
+            fg="#152238",
+            bg="#eef3f8",
+        ).pack(anchor="w")
+
+        subheader_row = tk.Frame(main, bg="#eef3f8")
+        subheader_row.pack(fill="x", pady=(6, 18))
+
+        tk.Label(
+            subheader_row,
+            text="Production inventory overview for materials, stock movement, and team status.",
+            font=("Segoe UI", 11),
+            fg="#5b6b82",
+            bg="#eef3f8",
+        ).pack(side="left", anchor="w")
+
+        dropdown_frame = tk.Frame(subheader_row, bg="#eef3f8")
+        dropdown_frame.pack(side="right", anchor="e")
+
+        tk.Label(
+            dropdown_frame,
+            text="Select spare part",
+            font=("Segoe UI", 10, "bold"),
+            fg="#445069",
+            bg="#eef3f8",
+        ).pack(anchor="w")
+
+        self.selected_part = tk.StringVar(value="ALL")
+        spare_parts_dropdown = ttk.Combobox(
+            dropdown_frame,
+            textvariable=self.selected_part,
+            values=self.spare_parts,
+            state="readonly",
+            width=32,
+            font=("Segoe UI", 10),
+        )
+        spare_parts_dropdown.pack(anchor="w", pady=(6, 0))
+        spare_parts_dropdown.bind("<<ComboboxSelected>>", self.update_metrics)
+
+        metrics = tk.Frame(main, bg="#eef3f8")
+        metrics.pack(fill="x", pady=(0, 18))
+        self.build_metric_card(metrics, "Inventory Available", "0", "#dcecff")
+        self.build_metric_card(metrics, "Spares Required", "0", "#e3f7e8")
+        self.build_metric_card(metrics, "Upcoming Inventory", "0", "#f7ece7")
+        self.build_metric_card(metrics, "Upcoming Spares Required", "0", "#f4ebff")
+
+        chart_frame = tk.Frame(main, bg="white", padx=18, pady=18, height=190)
+        chart_frame.pack(fill="x", expand=False)
+        chart_frame.pack_propagate(False)
+
+        self.chart_canvas = tk.Canvas(
+            chart_frame,
+            bg="white",
+            highlightthickness=0,
+            bd=0,
+            height=150,
+        )
+        self.chart_canvas.pack(fill="both", expand=True)
+        self.chart_canvas.bind("<Configure>", lambda _event: self.bar_graph.draw(self.chart_canvas, self.get_selected_rows()))
+
+        lower_row = tk.Frame(main, bg="#eef3f8")
+        lower_row.pack(fill="both", expand=True, pady=(18, 0))
+
+        fuel_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14)
+        fuel_frame.pack(side="left", fill="both", expand=True, padx=(0, 8))
+
+        middle_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14)
+        middle_frame.pack(side="left", fill="both", expand=True, padx=8)
+
+        right_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14)
+        right_frame.pack(side="left", fill="both", expand=True, padx=(8, 0))
+
+        self.fuel_canvas = tk.Canvas(
+            fuel_frame,
+            bg="white",
+            highlightthickness=0,
+            bd=0,
+            height=220,
+        )
+        self.fuel_canvas.pack(fill="both", expand=True)
+        self.fuel_canvas.bind("<Configure>", lambda _event: self.gauge_chart.draw(self.fuel_canvas, self.get_selected_rows()))
+
+        tk.Label(
+            middle_frame,
+            text="Graph Area 2",
+            font=("Segoe UI", 12, "bold"),
+            fg="#24344d",
+            bg="white",
+        ).pack(anchor="w")
+        tk.Label(
+            middle_frame,
+            text="Reserved for the next visualization.",
+            font=("Segoe UI", 10),
+            fg="#6b778c",
+            bg="white",
+        ).pack(anchor="w", pady=(10, 0))
+
+        tk.Label(
+            right_frame,
+            text="Graph Area 3",
+            font=("Segoe UI", 12, "bold"),
+            fg="#24344d",
+            bg="white",
+        ).pack(anchor="w")
+        tk.Label(
+            right_frame,
+            text="Reserved for the next visualization.",
+            font=("Segoe UI", 10),
+            fg="#6b778c",
+            bg="white",
+        ).pack(anchor="w", pady=(10, 0))
+
+        self.update_metrics()
+
+    def run(self) -> None:
+        self.build()
+        self.root.mainloop()
