@@ -1,9 +1,8 @@
 import tkinter as tk
 from tkinter import ttk
 import ctypes
-from bar_graph import MonthlyBarGraph
+from bar_graph import InventoryByItemBarGraph, MonthlyBarGraph
 from gauge_chart import InventoryGaugeChart
-from inventory_by_item_graph import InventoryByItemBarGraph
 
 
 class Dashboard:
@@ -139,16 +138,19 @@ class Dashboard:
         panel = tk.Frame(main, bg="white", padx=20, pady=16)
         panel.pack(fill="both", expand=True)
 
+        title_block = tk.Frame(panel, bg="white")
+        title_block.pack(fill="x", pady=(0, 12))
+
         tk.Label(
-            panel,
+            title_block,
             text=self.TITLE,
             font=("Segoe UI", 22, "bold"),
             fg="#152238",
             bg="white",
-        ).pack(anchor="w")
+        ).pack(anchor="w", pady=(0, 0))
 
-        subheader_row = tk.Frame(panel, bg="white")
-        subheader_row.pack(fill="x", pady=(6, 18))
+        subheader_row = tk.Frame(title_block, bg="white")
+        subheader_row.pack(fill="x", pady=(0, 0))
 
         tk.Label(
             subheader_row,
