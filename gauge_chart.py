@@ -34,8 +34,8 @@ class InventoryGaugeChart:
         health_ratio = total_inventory / total_activity
 
         cx = width / 2
-        cy = height - 34
-        radius = min(width * 0.28, height * 0.55)
+        cy = (height / 2) + 28
+        radius = min(width * 0.28, height * 0.38)
         bbox = (cx - radius, cy - radius, cx + radius, cy + radius)
 
         color_zones = [
@@ -56,7 +56,7 @@ class InventoryGaugeChart:
 
         canvas.create_text(
             cx - radius + 8,
-            cy + 10,
+            cy + 8,
             text="0%",
             anchor="w",
             font=("Segoe UI", 9),
@@ -64,7 +64,7 @@ class InventoryGaugeChart:
         )
         canvas.create_text(
             cx + radius - 8,
-            cy + 10,
+            cy + 8,
             text="100%",
             anchor="e",
             font=("Segoe UI", 9),

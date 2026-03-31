@@ -3,6 +3,7 @@ from tkinter import ttk
 import ctypes
 from bar_graph import MonthlyBarGraph
 from gauge_chart import InventoryGaugeChart
+from inventory_by_item_graph import InventoryByItemBarGraph
 
 
 class Dashboard:
@@ -22,8 +23,10 @@ class Dashboard:
         self.metric_vars: dict[str, tk.StringVar] = {}
         self.chart_canvas: tk.Canvas | None = None
         self.fuel_canvas: tk.Canvas | None = None
+        self.middle_chart_canvas: tk.Canvas | None = None
         self.right_gauge_canvas: tk.Canvas | None = None
         self.bar_graph = MonthlyBarGraph()
+        self.inventory_by_item_graph = InventoryByItemBarGraph()
         self.gauge_chart = InventoryGaugeChart()
 
         self.root = tk.Tk()
@@ -69,6 +72,8 @@ class Dashboard:
             self.metric_vars[label].set(str(value))
         if self.chart_canvas is not None:
             self.bar_graph.draw(self.chart_canvas, selected_rows)
+        if self.middle_chart_canvas is not None:
+            self.inventory_by_item_graph.draw(self.middle_chart_canvas, selected_rows, self.rows)
         if self.fuel_canvas is not None:
             self.gauge_chart.draw(self.fuel_canvas, selected_rows)
         if self.right_gauge_canvas is not None:
@@ -128,18 +133,21 @@ class Dashboard:
         ).pack(anchor="center", pady=(0, 0))
 
     def build(self) -> None:
-        main = tk.Frame(self.root, bg="#eef3f8", padx=24, pady=24)
+        main = tk.Frame(self.root, bg="#eef3f8", padx=0, pady=0)
         main.pack(fill="both", expand=True)
 
+        panel = tk.Frame(main, bg="white", padx=20, pady=16)
+        panel.pack(fill="both", expand=True)
+
         tk.Label(
-            main,
+            panel,
             text=self.TITLE,
             font=("Segoe UI", 22, "bold"),
             fg="#152238",
-            bg="#eef3f8",
+            bg="white",
         ).pack(anchor="w")
 
-        subheader_row = tk.Frame(main, bg="#eef3f8")
+        subheader_row = tk.Frame(panel, bg="white")
         subheader_row.pack(fill="x", pady=(6, 18))
 
         tk.Label(
@@ -147,10 +155,10 @@ class Dashboard:
             text="Production inventory overview for materials, stock movement, and team status.",
             font=("Segoe UI", 11),
             fg="#5b6b82",
-            bg="#eef3f8",
+            bg="white",
         ).pack(side="left", anchor="w")
 
-        dropdown_frame = tk.Frame(subheader_row, bg="#eef3f8")
+        dropdown_frame = tk.Frame(subheader_row, bg="white")
         dropdown_frame.pack(side="right", anchor="e")
 
         tk.Label(
@@ -158,7 +166,7 @@ class Dashboard:
             text="Select spare part",
             font=("Segoe UI", 10, "bold"),
             fg="#445069",
-            bg="#eef3f8",
+            bg="white",
         ).pack(anchor="w")
 
         self.selected_part = tk.StringVar(value="ALL")
@@ -173,14 +181,36 @@ class Dashboard:
         spare_parts_dropdown.pack(anchor="w", pady=(6, 0))
         spare_parts_dropdown.bind("<<ComboboxSelected>>", self.update_metrics)
 
-        metrics = tk.Frame(main, bg="#eef3f8")
-        metrics.pack(fill="x", pady=(0, 18))
-        self.build_metric_card(metrics, "Inventory Available", "0", "#dcecff")
-        self.build_metric_card(metrics, "Spares Required", "0", "#e3f7e8")
-        self.build_metric_card(metrics, "Upcoming Inventory", "0", "#f7ece7")
-        self.build_metric_card(metrics, "Upcoming Spares Required", "0", "#f4ebff")
+        metrics_panel = tk.Frame(
+            panel,
+            bg="#f6f8fb",
+            padx=10,
+            pady=10,
+            highlightbackground="#d9e2ec",
+            highlightthickness=1,
+            bd=0,
+        )
+        metrics_panel.pack(fill="x", pady=(0, 10))
 
-        chart_frame = tk.Frame(main, bg="white", padx=18, pady=18, height=190)
+        metrics = tk.Frame(metrics_panel, bg="#f6f8fb")
+        metrics.pack(fill="x")
+        self.build_metric_card(metrics, "Inventory Available", "0", "#f7ece7")
+        self.build_metric_card(metrics, "Spares Required", "0", "#e3f7e8")
+        self.build_metric_card(metrics, "Upcoming Inventory", "0", "#dcecff")
+        self.build_metric_card(metrics, "Upcoming Spares Required", "0", "#fffbea")
+
+        chart_panel = tk.Frame(
+            panel,
+            bg="#f6f8fb",
+            padx=10,
+            pady=10,
+            highlightbackground="#d9e2ec",
+            highlightthickness=1,
+            bd=0,
+        )
+        chart_panel.pack(fill="x", pady=(0, 10))
+
+        chart_frame = tk.Frame(chart_panel, bg="white", padx=18, pady=18, height=190)
         chart_frame.pack(fill="x", expand=False)
         chart_frame.pack_propagate(False)
 
@@ -194,8 +224,20 @@ class Dashboard:
         self.chart_canvas.pack(fill="both", expand=True)
         self.chart_canvas.bind("<Configure>", lambda _event: self.bar_graph.draw(self.chart_canvas, self.get_selected_rows()))
 
-        lower_row = tk.Frame(main, bg="#eef3f8")
-        lower_row.pack(fill="both", expand=True, pady=(18, 0))
+        lower_panel = tk.Frame(
+            panel,
+            bg="#f6f8fb",
+            padx=10,
+            pady=10,
+            highlightbackground="#d9e2ec",
+            highlightthickness=1,
+            bd=0,
+        )
+        lower_panel.pack(fill="x", pady=(0, 0))
+
+        lower_row = tk.Frame(lower_panel, bg="#f6f8fb", height=250)
+        lower_row.pack(fill="x", expand=False)
+        lower_row.pack_propagate(False)
 
         fuel_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14, width=280)
         fuel_frame.pack(side="left", fill="both", expand=False, padx=(0, 8))
@@ -218,20 +260,22 @@ class Dashboard:
         self.fuel_canvas.pack(fill="both", expand=True)
         self.fuel_canvas.bind("<Configure>", lambda _event: self.gauge_chart.draw(self.fuel_canvas, self.get_selected_rows()))
 
-        tk.Label(
+        self.middle_chart_canvas = tk.Canvas(
             middle_frame,
-            text="Graph Area 2",
-            font=("Segoe UI", 12, "bold"),
-            fg="#24344d",
             bg="white",
-        ).pack(anchor="w")
-        tk.Label(
-            middle_frame,
-            text="Reserved for the next visualization.",
-            font=("Segoe UI", 10),
-            fg="#6b778c",
-            bg="white",
-        ).pack(anchor="w", pady=(10, 0))
+            highlightthickness=0,
+            bd=0,
+            height=220,
+        )
+        self.middle_chart_canvas.pack(fill="both", expand=True)
+        self.middle_chart_canvas.bind(
+            "<Configure>",
+            lambda _event: self.inventory_by_item_graph.draw(
+                self.middle_chart_canvas,
+                self.get_selected_rows(),
+                self.rows,
+            ),
+        )
 
         self.right_gauge_canvas = tk.Canvas(
             right_frame,
