@@ -5,14 +5,16 @@ from gauge_chart import InventoryGaugeChart
 
 
 class Dashboard:
-    TITLE = "Inventory management report by production team leader"
+    TITLE = "PW1100 Automatic ordering system for component and spares"
     INVENTORY_DATA = [
-        {"Item": "Steel Coils", "Category": "Raw Material", "Stock": 140, "Reorder Level": 100, "Used Today": 18, "Team": "Line A", "Lead Time Days": 5},
-        {"Item": "Copper Wire", "Category": "Raw Material", "Stock": 82, "Reorder Level": 90, "Used Today": 14, "Team": "Line B", "Lead Time Days": 7},
-        {"Item": "Bearing Set", "Category": "Components", "Stock": 64, "Reorder Level": 50, "Used Today": 9, "Team": "Line A", "Lead Time Days": 4},
-        {"Item": "Hydraulic Valve", "Category": "Components", "Stock": 28, "Reorder Level": 35, "Used Today": 6, "Team": "Line C", "Lead Time Days": 9},
-        {"Item": "Packaging Box", "Category": "Packaging", "Stock": 210, "Reorder Level": 120, "Used Today": 25, "Team": "Line B", "Lead Time Days": 3},
-        {"Item": "Safety Gloves", "Category": "Consumables", "Stock": 95, "Reorder Level": 60, "Used Today": 11, "Team": "Line C", "Lead Time Days": 2},
+        {"Item": "5313006CL7", "Category": "Raw Material", "Stock": 140, "Reorder Level": 100, "Used Today": 18, "Team": "Line A", "Lead Time Days": 5},
+        {"Item": "30G3135CL4", "Category": "Raw Material", "Stock": 82, "Reorder Level": 90, "Used Today": 14, "Team": "Line B", "Lead Time Days": 7},
+        {"Item": "30G3203", "Category": "Components", "Stock": 64, "Reorder Level": 50, "Used Today": 9, "Team": "Line A", "Lead Time Days": 4},
+        {"Item": "5387222", "Category": "Components", "Stock": 28, "Reorder Level": 35, "Used Today": 6, "Team": "Line C", "Lead Time Days": 9},
+        {"Item": "5323254", "Category": "Packaging", "Stock": 210, "Reorder Level": 120, "Used Today": 25, "Team": "Line B", "Lead Time Days": 3},
+        {"Item": "5325485", "Category": "Consumables", "Stock": 95, "Reorder Level": 60, "Used Today": 11, "Team": "Line C", "Lead Time Days": 2},
+        {"Item": "5311575CL11", "Category": "Components", "Stock": 76, "Reorder Level": 55, "Used Today": 10, "Team": "Line A", "Lead Time Days": 6},
+        {"Item": "5311575CL13", "Category": "Components", "Stock": 58, "Reorder Level": 48, "Used Today": 8, "Team": "Line B", "Lead Time Days": 5},
     ]
 
     def __init__(self) -> None:
@@ -24,7 +26,6 @@ class Dashboard:
         self.chart_canvas: tk.Canvas | None = None
         self.fuel_canvas: tk.Canvas | None = None
         self.middle_chart_canvas: tk.Canvas | None = None
-        self.right_gauge_canvas: tk.Canvas | None = None
         self.bar_graph = MonthlyBarGraph()
         self.inventory_by_item_graph = InventoryByItemBarGraph()
         self.gauge_chart = InventoryGaugeChart()
@@ -86,7 +87,7 @@ class Dashboard:
         else:
             self.selected_parts_label.set(f"{len(selected_items)} items selected")
 
-    def on_spare_part_toggle(self, item: str) -> None:
+    def apply_spare_part_selection(self, item: str) -> None:
         if item == "ALL":
             if self.selected_parts["ALL"].get():
                 for part in self.spare_parts[1:]:
@@ -103,14 +104,17 @@ class Dashboard:
         self.refresh_selection_label()
         self.update_metrics()
 
+    def on_spare_part_toggle(self, item: str) -> None:
+        self.root.after_idle(lambda selected_item=item: self.apply_spare_part_selection(selected_item))
+
     def update_metrics(self, _event=None) -> None:
         selected_rows = self.get_selected_rows()
         totals = {
             "Inventory Available": sum(item["Stock"] for item in selected_rows),
-            "Spares Required": sum(item["Used Today"] for item in selected_rows),
-            "Upcoming Inventory": sum(item["Reorder Level"] for item in selected_rows),
-            "Upcoming Spares Required": sum(item["Lead Time Days"] for item in selected_rows),
-            "Inventory selected": len(selected_rows),
+            "Inventory Consumption": sum(item["Used Today"] for item in selected_rows),
+            "Upcoming Inventory In Next 30 days": sum(item["Reorder Level"] for item in selected_rows),
+            "Upcoming Consumption In Next 30 days": sum(item["Lead Time Days"] for item in selected_rows),
+            "Inventory Selected": len(selected_rows),
         }
         for label, value in totals.items():
             self.metric_vars[label].set(str(value))
@@ -120,8 +124,6 @@ class Dashboard:
             self.inventory_by_item_graph.draw(self.middle_chart_canvas, selected_rows, self.rows)
         if self.fuel_canvas is not None:
             self.gauge_chart.draw(self.fuel_canvas, selected_rows)
-        if self.right_gauge_canvas is not None:
-            self.gauge_chart.draw(self.right_gauge_canvas, selected_rows)
 
     def draw_metric_icon(self, canvas: tk.Canvas, title: str) -> None:
         canvas.delete("all")
@@ -130,24 +132,24 @@ class Dashboard:
         if title == "Inventory Available":
             canvas.create_rectangle(18, 22, 42, 40, outline="#3f6ea8", width=2)
             canvas.create_line(18, 28, 42, 28, fill="#3f6ea8", width=2)
-        elif title == "Spares Required":
+        elif title == "Inventory Consumption":
             canvas.create_arc(16, 16, 44, 44, start=20, extent=300, style="arc", outline="#3f8f63", width=3)
             canvas.create_line(30, 30, 38, 22, fill="#3f8f63", width=3)
-        elif title == "Upcoming Inventory":
+        elif title == "Upcoming Inventory In Next 30 days":
             canvas.create_polygon(30, 14, 46, 44, 14, 44, fill="#d47a64", outline="")
             canvas.create_text(30, 35, text="!", fill="#ffffff", font=("Segoe UI", 14, "bold"))
-        elif title == "Upcoming Spares Required":
+        elif title == "Upcoming Consumption In Next 30 days":
             canvas.create_oval(16, 16, 44, 44, outline="#8b68b3", width=3)
             canvas.create_line(30, 30, 30, 21, fill="#8b68b3", width=3)
             canvas.create_line(30, 30, 38, 34, fill="#8b68b3", width=3)
-        elif title == "Inventory selected":
+        elif title == "Inventory Selected":
             canvas.create_rectangle(16, 18, 44, 42, outline="#4b7f8c", width=2)
             canvas.create_line(22, 25, 38, 25, fill="#4b7f8c", width=2)
             canvas.create_line(22, 31, 38, 31, fill="#4b7f8c", width=2)
             canvas.create_line(22, 37, 32, 37, fill="#4b7f8c", width=2)
 
     def build_metric_card(self, parent: tk.Widget, title: str, value: str, bg: str) -> None:
-        card = tk.Frame(parent, bg=bg, bd=0, highlightthickness=0, padx=16, pady=2)
+        card = tk.Frame(parent, bg=bg, bd=0, highlightthickness=0, padx=10, pady=4)
         card.pack(side="left", fill="both", expand=True, padx=6)
 
         content = tk.Frame(card, bg=bg)
@@ -171,7 +173,15 @@ class Dashboard:
         text_frame = tk.Frame(content, bg=bg)
         text_frame.pack(side="left", fill="both", expand=True)
 
-        tk.Label(text_frame, text=title, font=("Segoe UI", 9, "bold"), fg="#445069", bg=bg).pack(anchor="center")
+        tk.Label(
+            text_frame,
+            text=title,
+            font=("Segoe UI", 8, "bold"),
+            fg="#445069",
+            bg=bg,
+            wraplength=110,
+            justify="center",
+        ).pack(anchor="center", pady=(2, 0))
         self.metric_vars[title] = tk.StringVar(value=value)
         tk.Label(
             text_frame,
@@ -179,7 +189,7 @@ class Dashboard:
             font=("Segoe UI", 18, "bold"),
             fg="#152238",
             bg=bg,
-        ).pack(anchor="center", pady=(0, 0))
+        ).pack(anchor="center", pady=(2, 0))
 
     def build(self) -> None:
         main = tk.Frame(self.root, bg="#eef3f8", padx=0, pady=0)
@@ -204,7 +214,7 @@ class Dashboard:
 
         tk.Label(
             subheader_row,
-            text="Production inventory overview for materials, stock movement, and team status.",
+            text="Inventory Overview of Inventory Available Vs Inventory Consumption",
             font=("Segoe UI", 11),
             fg="#5b6b82",
             bg="white",
@@ -215,7 +225,7 @@ class Dashboard:
 
         tk.Label(
             dropdown_frame,
-            text="Select spare part",
+            text="Select Inventory",
             font=("Segoe UI", 10, "bold"),
             fg="#445069",
             bg="white",
@@ -264,10 +274,10 @@ class Dashboard:
         metrics = tk.Frame(metrics_panel, bg="#f6f8fb")
         metrics.pack(fill="x")
         self.build_metric_card(metrics, "Inventory Available", "0", "#f7ece7")
-        self.build_metric_card(metrics, "Spares Required", "0", "#e3f7e8")
-        self.build_metric_card(metrics, "Upcoming Inventory", "0", "#dcecff")
-        self.build_metric_card(metrics, "Upcoming Spares Required", "0", "#fffbea")
-        self.build_metric_card(metrics, "Inventory selected", "0", "#e8f5f7")
+        self.build_metric_card(metrics, "Inventory Consumption", "0", "#e3f7e8")
+        self.build_metric_card(metrics, "Upcoming Inventory In Next 30 days", "0", "#dcecff")
+        self.build_metric_card(metrics, "Upcoming Consumption In Next 30 days", "0", "#fffbea")
+        self.build_metric_card(metrics, "Inventory Selected", "0", "#e8f5f7")
 
         chart_panel = tk.Frame(
             panel,
@@ -280,7 +290,7 @@ class Dashboard:
         )
         chart_panel.pack(fill="x", pady=(0, 10))
 
-        chart_frame = tk.Frame(chart_panel, bg="white", padx=18, pady=18, height=190)
+        chart_frame = tk.Frame(chart_panel, bg="white", padx=12, pady=12, height=200)
         chart_frame.pack(fill="x", expand=False)
         chart_frame.pack_propagate(False)
 
@@ -289,7 +299,7 @@ class Dashboard:
             bg="white",
             highlightthickness=0,
             bd=0,
-            height=150,
+            height=176,
         )
         self.chart_canvas.pack(fill="both", expand=True)
         self.chart_canvas.bind("<Configure>", lambda _event: self.bar_graph.draw(self.chart_canvas, self.get_selected_rows()))
@@ -316,10 +326,6 @@ class Dashboard:
         middle_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14)
         middle_frame.pack(side="left", fill="both", expand=True, padx=8)
 
-        right_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14, width=280)
-        right_frame.pack(side="left", fill="both", expand=False, padx=(8, 0))
-        right_frame.pack_propagate(False)
-
         self.fuel_canvas = tk.Canvas(
             fuel_frame,
             bg="white",
@@ -345,19 +351,6 @@ class Dashboard:
                 self.get_selected_rows(),
                 self.rows,
             ),
-        )
-
-        self.right_gauge_canvas = tk.Canvas(
-            right_frame,
-            bg="white",
-            highlightthickness=0,
-            bd=0,
-            height=220,
-        )
-        self.right_gauge_canvas.pack(fill="both", expand=True)
-        self.right_gauge_canvas.bind(
-            "<Configure>",
-            lambda _event: self.gauge_chart.draw(self.right_gauge_canvas, self.get_selected_rows()),
         )
 
         self.update_metrics()

@@ -1,47 +1,53 @@
+from datetime import date, timedelta
+
 import tkinter as tk
 
 
 class MonthlyBarGraph:
-    MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"]
+    START_DATE = date(2026, 1, 1)
+
+    def get_day_labels(self) -> list[str]:
+        return [
+            f"{(self.START_DATE + timedelta(days=offset)).strftime('%b')} {(self.START_DATE + timedelta(days=offset)).day} {(self.START_DATE + timedelta(days=offset)).year}"
+            for offset in range(7)
+        ]
 
     def get_monthly_data(self, selected_rows: list[dict]) -> list[dict]:
         if not selected_rows:
             return []
 
         total_stock = sum(item["Stock"] for item in selected_rows)
-        total_used = sum(item["Used Today"] for item in selected_rows)
-        total_reorder = sum(item["Reorder Level"] for item in selected_rows)
+        total_consumption = sum(item["Used Today"] for item in selected_rows)
+        day_labels = self.get_day_labels()
 
-        monthly_data = []
-        for index, month in enumerate(self.MONTHS, start=1):
-            inventory_value = max(total_stock - (index - 1) * max(total_used // 2, 1), total_reorder)
-            sales_value = total_used * (index + 1)
-            turnover_value = round(sales_value / max(inventory_value, 1), 2)
-            monthly_data.append(
+        daily_data = []
+        for index, day in enumerate(day_labels):
+            daily_consumption = max(total_consumption + (index * 2), 1)
+            inventory_value = max(total_stock - (index * daily_consumption), 0)
+            daily_data.append(
                 {
-                    "Month": month,
+                    "Day": day,
                     "Inventory": inventory_value,
-                    "Sales": sales_value,
-                    "Inventory Turnover": turnover_value,
+                    "Consumption": daily_consumption,
                 }
             )
-        return monthly_data
+        return daily_data
 
     def draw(self, canvas: tk.Canvas, selected_rows: list[dict]) -> None:
         canvas.delete("all")
         canvas.update_idletasks()
 
         width = max(canvas.winfo_width(), 760)
-        height = max(canvas.winfo_height(), 150)
+        height = max(canvas.winfo_height(), 210)
         left_pad = 56
         right_pad = 24
-        top_pad = 28
-        bottom_pad = 48
+        top_pad = 52
+        bottom_pad = 56
 
         canvas.create_text(
             left_pad,
             14,
-            text="Inventory, Sales, and Inventory Turnover by Month",
+            text="Inventory Available Vs Inventory Consumed",
             anchor="w",
             font=("Segoe UI", 12, "bold"),
             fill="#24344d",
@@ -66,7 +72,7 @@ class MonthlyBarGraph:
         chart_width = chart_right - chart_left
 
         max_value = max(
-            max(row["Inventory"], row["Sales"], int(row["Inventory Turnover"] * 100))
+            max(row["Inventory"], row["Consumption"])
             for row in monthly_data
         )
         max_value = max(max_value, 1)
@@ -82,17 +88,16 @@ class MonthlyBarGraph:
             canvas.create_text(chart_left - 10, y, text=str(value), anchor="e", font=("Segoe UI", 9), fill="#6b778c")
 
         group_width = chart_width / len(monthly_data)
-        bar_width = max(10, min(18, (group_width - 18) / 3))
+        bar_width = max(16, min(32, (group_width - 18) / 2))
 
         for index, row in enumerate(monthly_data):
             group_left = chart_left + index * group_width
             bars = [
-                ("Inventory", row["Inventory"], "#5b8def"),
-                ("Sales", row["Sales"], "#51b37f"),
-                ("Inventory Turnover", int(row["Inventory Turnover"] * 100), "#e08a5a"),
+                ("Inventory Available", row["Inventory"], "#5b8def"),
+                ("Inventory Consumed", row["Consumption"], "#51b37f"),
             ]
-            cluster_left = group_left + 10
-            cluster_right = cluster_left + (3 * bar_width) + (2 * 4)
+            cluster_left = group_left + 8
+            cluster_right = cluster_left + (2 * bar_width) + 4
 
             for offset, (_label, value, color) in enumerate(bars):
                 x0 = cluster_left + offset * (bar_width + 4)
@@ -103,22 +108,30 @@ class MonthlyBarGraph:
 
             canvas.create_text(
                 (cluster_left + cluster_right) / 2,
-                chart_bottom + 16,
-                text=row["Month"],
+                chart_bottom + 10,
+                text=row["Day"],
+                anchor="n",
                 font=("Segoe UI", 9),
                 fill="#445069",
             )
 
         legend_items = [
-            ("Inventory", "#5b8def"),
-            ("Sales", "#51b37f"),
-            ("Inventory Turnover", "#e08a5a"),
+            ("Inventory Available", "#5b8def"),
+            ("Inventory Consumed", "#51b37f"),
         ]
-        legend_x = chart_right - 300
+        legend_x = chart_right - 170
+        legend_y = 10
         for label, color in legend_items:
-            canvas.create_rectangle(legend_x, 10, legend_x + 12, 22, fill=color, outline="")
-            canvas.create_text(legend_x + 18, 16, text=label, anchor="w", font=("Segoe UI", 9), fill="#445069")
-            legend_x += 96 if label != "Inventory Turnover" else 140
+            canvas.create_rectangle(legend_x, legend_y, legend_x + 12, legend_y + 12, fill=color, outline="")
+            canvas.create_text(
+                legend_x + 18,
+                legend_y + 6,
+                text=label,
+                anchor="w",
+                font=("Segoe UI", 9),
+                fill="#445069",
+            )
+            legend_y += 18
 
 
 class InventoryByItemBarGraph:

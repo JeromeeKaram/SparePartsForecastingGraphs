@@ -12,7 +12,7 @@ class InventoryGaugeChart:
         canvas.create_text(
             18,
             18,
-            text="Inventory vs Sales",
+            text="Inventory Vs Consumption",
             anchor="w",
             font=("Segoe UI", 12, "bold"),
             fill="#24344d",
@@ -80,7 +80,7 @@ class InventoryGaugeChart:
         canvas.create_text(
             width / 2,
             cy - radius / 2 + 34,
-            text=f"Inventory: {total_inventory}   Sales: {total_sales}",
+            text=f"Inventory: {total_inventory}   Consumption: {total_sales}",
             font=("Segoe UI", 10),
             fill="#5b6b82",
         )
