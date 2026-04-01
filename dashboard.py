@@ -1,5 +1,4 @@
 import tkinter as tk
-from tkinter import ttk
 import ctypes
 from bar_graph import InventoryByItemBarGraph, MonthlyBarGraph
 from gauge_chart import InventoryGaugeChart
@@ -19,6 +18,8 @@ class Dashboard:
     def __init__(self) -> None:
         self.rows = self.prepare_data()
         self.spare_parts = ["ALL"] + [item["Item"] for item in self.rows]
+        self.selected_parts: dict[str, tk.BooleanVar] = {}
+        self.selected_parts_label: tk.StringVar | None = None
         self.metric_vars: dict[str, tk.StringVar] = {}
         self.chart_canvas: tk.Canvas | None = None
         self.fuel_canvas: tk.Canvas | None = None
@@ -32,6 +33,7 @@ class Dashboard:
         self.root.title(self.TITLE)
         self.root.configure(bg="#eef3f8")
         self.root.state("zoomed")
+        self.selected_parts_label = tk.StringVar(master=self.root, value="ALL")
         self.disable_maximize_button()
 
     def disable_maximize_button(self) -> None:
@@ -54,10 +56,52 @@ class Dashboard:
         return enriched
 
     def get_selected_rows(self) -> list[dict]:
-        selected_item = self.selected_part.get()
-        if selected_item == "ALL":
+        if self.selected_parts.get("ALL", tk.BooleanVar(value=True)).get():
             return self.rows
-        return [row for row in self.rows if row["Item"] == selected_item]
+        selected_items = {
+            item
+            for item, selected in self.selected_parts.items()
+            if item != "ALL" and selected.get()
+        }
+        return [row for row in self.rows if row["Item"] in selected_items]
+
+    def refresh_selection_label(self) -> None:
+        if self.selected_parts_label is None:
+            return
+
+        if self.selected_parts["ALL"].get():
+            self.selected_parts_label.set("ALL")
+            return
+
+        selected_items = [
+            item for item in self.spare_parts[1:] if self.selected_parts[item].get()
+        ]
+        if not selected_items:
+            self.selected_parts["ALL"].set(True)
+            self.selected_parts_label.set("ALL")
+            return
+
+        if len(selected_items) <= 2:
+            self.selected_parts_label.set(", ".join(selected_items))
+        else:
+            self.selected_parts_label.set(f"{len(selected_items)} items selected")
+
+    def on_spare_part_toggle(self, item: str) -> None:
+        if item == "ALL":
+            if self.selected_parts["ALL"].get():
+                for part in self.spare_parts[1:]:
+                    self.selected_parts[part].set(False)
+            else:
+                if not any(self.selected_parts[part].get() for part in self.spare_parts[1:]):
+                    self.selected_parts["ALL"].set(True)
+        else:
+            if self.selected_parts[item].get():
+                self.selected_parts["ALL"].set(False)
+            elif not any(self.selected_parts[part].get() for part in self.spare_parts[1:]):
+                self.selected_parts["ALL"].set(True)
+
+        self.refresh_selection_label()
+        self.update_metrics()
 
     def update_metrics(self, _event=None) -> None:
         selected_rows = self.get_selected_rows()
@@ -66,6 +110,7 @@ class Dashboard:
             "Spares Required": sum(item["Used Today"] for item in selected_rows),
             "Upcoming Inventory": sum(item["Reorder Level"] for item in selected_rows),
             "Upcoming Spares Required": sum(item["Lead Time Days"] for item in selected_rows),
+            "Inventory selected": len(selected_rows),
         }
         for label, value in totals.items():
             self.metric_vars[label].set(str(value))
@@ -95,6 +140,11 @@ class Dashboard:
             canvas.create_oval(16, 16, 44, 44, outline="#8b68b3", width=3)
             canvas.create_line(30, 30, 30, 21, fill="#8b68b3", width=3)
             canvas.create_line(30, 30, 38, 34, fill="#8b68b3", width=3)
+        elif title == "Inventory selected":
+            canvas.create_rectangle(16, 18, 44, 42, outline="#4b7f8c", width=2)
+            canvas.create_line(22, 25, 38, 25, fill="#4b7f8c", width=2)
+            canvas.create_line(22, 31, 38, 31, fill="#4b7f8c", width=2)
+            canvas.create_line(22, 37, 32, 37, fill="#4b7f8c", width=2)
 
     def build_metric_card(self, parent: tk.Widget, title: str, value: str, bg: str) -> None:
         card = tk.Frame(parent, bg=bg, bd=0, highlightthickness=0, padx=16, pady=2)
@@ -171,17 +221,34 @@ class Dashboard:
             bg="white",
         ).pack(anchor="w")
 
-        self.selected_part = tk.StringVar(value="ALL")
-        spare_parts_dropdown = ttk.Combobox(
+        for part in self.spare_parts:
+            self.selected_parts[part] = tk.BooleanVar(value=(part == "ALL"))
+
+        spare_parts_dropdown = tk.Menubutton(
             dropdown_frame,
-            textvariable=self.selected_part,
-            values=self.spare_parts,
-            state="readonly",
+            textvariable=self.selected_parts_label,
             width=32,
             font=("Segoe UI", 10),
+            bg="white",
+            fg="#152238",
+            activebackground="#eef3f8",
+            activeforeground="#152238",
+            relief="solid",
+            bd=1,
+            anchor="w",
+            direction="below",
+            padx=10,
+            pady=6,
         )
         spare_parts_dropdown.pack(anchor="w", pady=(6, 0))
-        spare_parts_dropdown.bind("<<ComboboxSelected>>", self.update_metrics)
+        spare_parts_menu = tk.Menu(spare_parts_dropdown, tearoff=0)
+        spare_parts_dropdown.configure(menu=spare_parts_menu)
+        for part in self.spare_parts:
+            spare_parts_menu.add_checkbutton(
+                label=part,
+                variable=self.selected_parts[part],
+                command=lambda selected_part=part: self.on_spare_part_toggle(selected_part),
+            )
 
         metrics_panel = tk.Frame(
             panel,
@@ -200,6 +267,7 @@ class Dashboard:
         self.build_metric_card(metrics, "Spares Required", "0", "#e3f7e8")
         self.build_metric_card(metrics, "Upcoming Inventory", "0", "#dcecff")
         self.build_metric_card(metrics, "Upcoming Spares Required", "0", "#fffbea")
+        self.build_metric_card(metrics, "Inventory selected", "0", "#e8f5f7")
 
         chart_panel = tk.Frame(
             panel,
