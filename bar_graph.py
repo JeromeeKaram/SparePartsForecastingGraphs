@@ -45,10 +45,10 @@ class MonthlyBarGraph:
         bottom_pad = 56
 
         canvas.create_text(
-            left_pad,
+            width / 2,
             14,
             text="Inventory Available Vs Inventory Consumed",
-            anchor="w",
+            anchor="n",
             font=("Segoe UI", 12, "bold"),
             fill="#24344d",
         )
@@ -143,14 +143,14 @@ class InventoryByItemBarGraph:
         height = max(canvas.winfo_height(), 220)
         left_pad = 130
         right_pad = 24
-        top_pad = 30
+        top_pad = 38
         bottom_pad = 18
 
         canvas.create_text(
-            18,
-            16,
+            width / 2,
+            0,
             text="Inventory by Item",
-            anchor="w",
+            anchor="n",
             font=("Segoe UI", 12, "bold"),
             fill="#24344d",
         )

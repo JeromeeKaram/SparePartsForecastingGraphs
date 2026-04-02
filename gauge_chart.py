@@ -9,11 +9,14 @@ class InventoryGaugeChart:
 
         width = max(canvas.winfo_width(), 280)
         height = max(canvas.winfo_height(), 220)
+        title_y = 1
+        gauge_top_padding = 52
+        gauge_bottom_padding = 54
         canvas.create_text(
-            18,
-            18,
+            width / 2,
+            title_y,
             text="Inventory Vs Consumption",
-            anchor="w",
+            anchor="n",
             font=("Segoe UI", 12, "bold"),
             fill="#24344d",
         )
@@ -33,9 +36,27 @@ class InventoryGaugeChart:
         total_activity = max(total_inventory + total_sales, 1)
         health_ratio = total_inventory / total_activity
 
+        canvas.create_text(
+            width - 8,
+            18,
+            text=f"Inventory: {total_inventory}",
+            anchor="ne",
+            font=("Segoe UI", 10),
+            fill="#5b6b82",
+        )
+        canvas.create_text(
+            width - 8,
+            36,
+            text=f"Consumption: {total_sales}",
+            anchor="ne",
+            font=("Segoe UI", 10),
+            fill="#5b6b82",
+        )
+
         cx = width / 2
-        cy = (height / 2) + 28
-        radius = min(width * 0.28, height * 0.38)
+        available_height = max(height - gauge_top_padding - 20, 80)
+        radius = min(width * 0.32, available_height - 6)
+        cy = gauge_top_padding + radius
         bbox = (cx - radius, cy - radius, cx + radius, cy + radius)
 
         color_zones = [
@@ -76,11 +97,4 @@ class InventoryGaugeChart:
             text=f"{round(health_ratio * 100)}%",
             font=("Segoe UI", 18, "bold"),
             fill="#24344d",
-        )
-        canvas.create_text(
-            width / 2,
-            cy - radius / 2 + 34,
-            text=f"Inventory: {total_inventory}   Consumption: {total_sales}",
-            font=("Segoe UI", 10),
-            fill="#5b6b82",
         )

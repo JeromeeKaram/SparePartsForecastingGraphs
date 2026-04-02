@@ -150,7 +150,12 @@ class Dashboard:
 
     def build_metric_card(self, parent: tk.Widget, title: str, value: str, bg: str) -> None:
         card = tk.Frame(parent, bg=bg, bd=0, highlightthickness=0, padx=10, pady=4)
-        card.pack(side="left", fill="both", expand=True, padx=6)
+        if title in {"Inventory Selected", "Inventory Available"}:
+            card.pack(side="left", fill="y", expand=False, padx=6)
+            card.configure(width=185)
+            card.pack_propagate(False)
+        else:
+            card.pack(side="left", fill="both", expand=True, padx=6)
 
         content = tk.Frame(card, bg=bg)
         content.pack(fill="both", expand=True)
@@ -176,10 +181,10 @@ class Dashboard:
         tk.Label(
             text_frame,
             text=title,
-            font=("Segoe UI", 8, "bold"),
+            font=("Segoe UI", 7, "bold"),
             fg="#445069",
             bg=bg,
-            wraplength=110,
+            wraplength=220,
             justify="center",
         ).pack(anchor="center", pady=(2, 0))
         self.metric_vars[title] = tk.StringVar(value=value)
@@ -273,11 +278,11 @@ class Dashboard:
 
         metrics = tk.Frame(metrics_panel, bg="#f6f8fb")
         metrics.pack(fill="x")
+        self.build_metric_card(metrics, "Inventory Selected", "0", "#e8f5f7")
         self.build_metric_card(metrics, "Inventory Available", "0", "#f7ece7")
         self.build_metric_card(metrics, "Inventory Consumption", "0", "#e3f7e8")
         self.build_metric_card(metrics, "Upcoming Inventory In Next 30 days", "0", "#dcecff")
         self.build_metric_card(metrics, "Upcoming Consumption In Next 30 days", "0", "#fffbea")
-        self.build_metric_card(metrics, "Inventory Selected", "0", "#e8f5f7")
 
         chart_panel = tk.Frame(
             panel,
@@ -315,11 +320,11 @@ class Dashboard:
         )
         lower_panel.pack(fill="x", pady=(0, 0))
 
-        lower_row = tk.Frame(lower_panel, bg="#f6f8fb", height=250)
+        lower_row = tk.Frame(lower_panel, bg="#f6f8fb", height=270)
         lower_row.pack(fill="x", expand=False)
         lower_row.pack_propagate(False)
 
-        fuel_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14, width=280)
+        fuel_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14, width=340)
         fuel_frame.pack(side="left", fill="both", expand=False, padx=(0, 8))
         fuel_frame.pack_propagate(False)
 
@@ -331,7 +336,7 @@ class Dashboard:
             bg="white",
             highlightthickness=0,
             bd=0,
-            height=220,
+            height=240,
         )
         self.fuel_canvas.pack(fill="both", expand=True)
         self.fuel_canvas.bind("<Configure>", lambda _event: self.gauge_chart.draw(self.fuel_canvas, self.get_selected_rows()))
