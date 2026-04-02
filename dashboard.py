@@ -200,7 +200,7 @@ class Dashboard:
         main = tk.Frame(self.root, bg="#eef3f8", padx=0, pady=0)
         main.pack(fill="both", expand=True)
 
-        panel = tk.Frame(main, bg="white", padx=20, pady=16)
+        panel = tk.Frame(main, bg="white", padx=20, pady=8)
         panel.pack(fill="both", expand=True)
 
         title_block = tk.Frame(panel, bg="white")
