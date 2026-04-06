@@ -1,21 +1,12 @@
 import tkinter as tk
 import ctypes
 from bar_graph import InventoryByItemBarGraph, MonthlyBarGraph
+from data_source import load_inventory_data
 from gauge_chart import InventoryGaugeChart
 
 
 class Dashboard:
     TITLE = "PW1100 Automatic ordering system for component and spares"
-    INVENTORY_DATA = [
-        {"Item": "5313006CL7", "Category": "Raw Material", "Stock": 140, "Reorder Level": 100, "Used Today": 18, "Team": "Line A", "Lead Time Days": 5},
-        {"Item": "30G3135CL4", "Category": "Raw Material", "Stock": 82, "Reorder Level": 90, "Used Today": 14, "Team": "Line B", "Lead Time Days": 7},
-        {"Item": "30G3203", "Category": "Components", "Stock": 64, "Reorder Level": 50, "Used Today": 9, "Team": "Line A", "Lead Time Days": 4},
-        {"Item": "5387222", "Category": "Components", "Stock": 28, "Reorder Level": 35, "Used Today": 6, "Team": "Line C", "Lead Time Days": 9},
-        {"Item": "5323254", "Category": "Packaging", "Stock": 210, "Reorder Level": 120, "Used Today": 25, "Team": "Line B", "Lead Time Days": 3},
-        {"Item": "5325485", "Category": "Consumables", "Stock": 95, "Reorder Level": 60, "Used Today": 11, "Team": "Line C", "Lead Time Days": 2},
-        {"Item": "5311575CL11", "Category": "Components", "Stock": 76, "Reorder Level": 55, "Used Today": 10, "Team": "Line A", "Lead Time Days": 6},
-        {"Item": "5311575CL13", "Category": "Components", "Stock": 58, "Reorder Level": 48, "Used Today": 8, "Team": "Line B", "Lead Time Days": 5},
-    ]
 
     def __init__(self) -> None:
         self.rows = self.prepare_data()
@@ -50,7 +41,7 @@ class Dashboard:
 
     def prepare_data(self) -> list[dict]:
         enriched = []
-        for item in self.INVENTORY_DATA:
+        for item in load_inventory_data():
             row = item.copy()
             row["Status"] = "Low Stock" if row["Stock"] <= row["Reorder Level"] else "Healthy"
             enriched.append(row)
