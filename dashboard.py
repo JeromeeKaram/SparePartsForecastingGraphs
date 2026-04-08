@@ -7,12 +7,25 @@ from gauge_chart import InventoryGaugeChart
 
 class Dashboard:
     TITLE = "PW1100 Automatic ordering system for component and spares"
+    DROPDOWN_VISIBLE_ROWS = 6
+    DROPDOWN_LIST_HEIGHT = 168
 
     def __init__(self) -> None:
         self.rows = self.prepare_data()
         self.spare_parts = ["ALL"] + [item["Item"] for item in self.rows]
         self.selected_parts: dict[str, tk.BooleanVar] = {}
         self.selected_parts_label: tk.StringVar | None = None
+        self.filter_query: tk.StringVar | None = None
+        self.filter_trace_id: str | None = None
+        self.dropdown_popup: tk.Toplevel | None = None
+        self.dropdown_list_frame: tk.Frame | None = None
+        self.dropdown_list_container: tk.Frame | None = None
+        self.dropdown_canvas: tk.Canvas | None = None
+        self.dropdown_canvas_window: int | None = None
+        self.dropdown_scrollbar: tk.Scrollbar | None = None
+        self.dropdown_result_count = 0
+        self.dropdown_toggle_button: tk.Widget | None = None
+        self.global_click_bind_id: str | None = None
         self.metric_vars: dict[str, tk.StringVar] = {}
         self.chart_canvas: tk.Canvas | None = None
         self.fuel_canvas: tk.Canvas | None = None
@@ -26,6 +39,7 @@ class Dashboard:
         self.root.configure(bg="#eef3f8")
         self.root.state("zoomed")
         self.selected_parts_label = tk.StringVar(master=self.root, value="ALL")
+        self.filter_query = tk.StringVar(master=self.root)
         self.disable_maximize_button()
 
     def disable_maximize_button(self) -> None:
@@ -97,6 +111,261 @@ class Dashboard:
 
     def on_spare_part_toggle(self, item: str) -> None:
         self.root.after_idle(lambda selected_item=item: self.apply_spare_part_selection(selected_item))
+
+    def get_filtered_parts(self) -> list[str]:
+        query = self.filter_query.get().strip().lower() if self.filter_query is not None else ""
+        if len(query) < 2:
+            return self.spare_parts
+        return [
+            part
+            for part in self.spare_parts
+            if query in part.lower()
+        ]
+
+    def rebuild_dropdown_items(self) -> None:
+        if self.dropdown_list_frame is None:
+            return
+
+        for child in self.dropdown_list_frame.winfo_children():
+            child.destroy()
+
+        filtered_parts = self.get_filtered_parts()
+        self.dropdown_result_count = len(filtered_parts)
+        if not filtered_parts:
+            tk.Label(
+                self.dropdown_list_frame,
+                text="No matches found",
+                font=("Segoe UI", 9),
+                fg="#5b6b82",
+                bg="white",
+                anchor="w",
+            ).pack(fill="x", padx=8, pady=6)
+            self.root.after_idle(self.refresh_dropdown_scrollbar)
+            return
+
+        for part in filtered_parts:
+            checkbox = tk.Checkbutton(
+                self.dropdown_list_frame,
+                text=part,
+                variable=self.selected_parts[part],
+                command=lambda selected_part=part: self.on_spare_part_toggle(selected_part),
+                font=("Segoe UI", 9),
+                bg="white",
+                fg="#152238",
+                activebackground="#eef3f8",
+                activeforeground="#152238",
+                selectcolor="white",
+                anchor="w",
+                padx=8,
+                pady=4,
+            )
+            checkbox.pack(fill="x")
+            self.bind_dropdown_scroll_events(checkbox)
+
+        self.root.after_idle(self.refresh_dropdown_scrollbar)
+
+    def refresh_dropdown_scrollbar(self) -> None:
+        if (
+            self.dropdown_canvas is None
+            or self.dropdown_scrollbar is None
+            or self.dropdown_list_frame is None
+            or self.dropdown_list_container is None
+        ):
+            return
+
+        self.dropdown_canvas.update_idletasks()
+        self.dropdown_canvas.configure(scrollregion=self.dropdown_canvas.bbox("all"))
+        list_height = self.dropdown_list_frame.winfo_reqheight()
+        self.dropdown_list_container.configure(height=self.DROPDOWN_LIST_HEIGHT)
+        self.dropdown_list_container.pack_propagate(False)
+        self.dropdown_canvas.configure(height=self.DROPDOWN_LIST_HEIGHT)
+
+        canvas_height = self.dropdown_canvas.winfo_height()
+
+        query = self.filter_query.get().strip() if self.filter_query is not None else ""
+        needs_scrollbar = (
+            len(query) >= 2 and self.dropdown_result_count > self.DROPDOWN_VISIBLE_ROWS
+        ) or list_height > canvas_height
+
+        if not needs_scrollbar:
+            self.dropdown_canvas.yview_moveto(0)
+
+    def on_dropdown_mousewheel(self, event) -> str | None:
+        if self.dropdown_canvas is None:
+            return None
+
+        if event.delta == 0:
+            return "break"
+
+        self.dropdown_canvas.yview_scroll(int(-event.delta / 120), "units")
+        return "break"
+
+    def bind_dropdown_scroll_events(self, widget: tk.Widget) -> None:
+        widget.bind("<MouseWheel>", self.on_dropdown_mousewheel)
+
+    def on_dropdown_canvas_configure(self, event) -> None:
+        if self.dropdown_canvas is None or self.dropdown_canvas_window is None:
+            return
+
+        self.dropdown_canvas.itemconfigure(self.dropdown_canvas_window, width=event.width)
+        self.refresh_dropdown_scrollbar()
+
+    def close_dropdown_popup(self, _event=None) -> None:
+        if self.global_click_bind_id is not None:
+            self.root.unbind("<Button-1>", self.global_click_bind_id)
+            self.global_click_bind_id = None
+        if self.dropdown_popup is not None and self.dropdown_popup.winfo_exists():
+            self.dropdown_popup.destroy()
+        self.dropdown_popup = None
+        self.dropdown_list_frame = None
+        self.dropdown_list_container = None
+        self.dropdown_canvas = None
+        self.dropdown_canvas_window = None
+        self.dropdown_scrollbar = None
+        self.dropdown_result_count = 0
+
+    def handle_global_click(self, event) -> None:
+        if self.dropdown_popup is None or not self.dropdown_popup.winfo_exists():
+            return
+
+        clicked_widget = event.widget
+        if clicked_widget is self.dropdown_toggle_button:
+            return
+
+        current = clicked_widget
+        while current is not None:
+            if current is self.dropdown_popup:
+                return
+            current = current.master
+
+        self.close_dropdown_popup()
+
+    def open_filter_dropdown(self, anchor_widget: tk.Widget) -> None:
+        if self.dropdown_popup is not None and self.dropdown_popup.winfo_exists():
+            self.close_dropdown_popup()
+            return
+
+        self.dropdown_toggle_button = anchor_widget
+        self.dropdown_popup = tk.Toplevel(self.root)
+        self.dropdown_popup.configure(bg="#d9e2ec")
+        self.dropdown_popup.transient(self.root)
+        self.dropdown_popup.title("Select Inventory")
+        self.dropdown_popup.resizable(False, False)
+
+        popup_width = 340
+        popup_height = 280
+        x = anchor_widget.winfo_rootx()
+        y = anchor_widget.winfo_rooty() + anchor_widget.winfo_height() + 2
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+        x = min(x, screen_width - popup_width - 12)
+        y = min(y, screen_height - popup_height - 48)
+        x = max(12, x)
+        y = max(12, y)
+        self.dropdown_popup.geometry(f"{popup_width}x{popup_height}+{x}+{y}")
+        self.dropdown_popup.lift()
+        if self.filter_query is not None:
+            self.filter_query.set("")
+
+        popup_content = tk.Frame(self.dropdown_popup, bg="white", padx=8, pady=8)
+        popup_content.pack(fill="both", expand=True, padx=1, pady=1)
+
+        search_entry = tk.Entry(
+            popup_content,
+            textvariable=self.filter_query,
+            font=("Segoe UI", 10),
+            relief="solid",
+            bd=1,
+        )
+        search_entry.pack(fill="x", pady=(0, 8))
+
+        hint_text = "Type at least 2 letters to filter"
+        tk.Label(
+            popup_content,
+            text=hint_text,
+            font=("Segoe UI", 8),
+            fg="#5b6b82",
+            bg="white",
+            anchor="w",
+        ).pack(fill="x", pady=(0, 6))
+
+        list_container = tk.Frame(
+            popup_content,
+            bg="white",
+            height=self.DROPDOWN_LIST_HEIGHT,
+        )
+        list_container.pack(fill="x", expand=False)
+        list_container.pack_propagate(False)
+        self.dropdown_list_container = list_container
+
+        canvas_container = tk.Frame(
+            list_container,
+            bg="white",
+            highlightbackground="#c8d5e3",
+            highlightthickness=1,
+            bd=0,
+        )
+        canvas_container.pack(side="left", fill="both", expand=True)
+
+        scrollbar_container = tk.Frame(
+            list_container,
+            bg="#d6e0ea",
+            width=24,
+            highlightbackground="#9fb2c7",
+            highlightthickness=1,
+            bd=0,
+        )
+        scrollbar_container.pack(side="right", fill="y", padx=(6, 0))
+        scrollbar_container.pack_propagate(False)
+
+        canvas = tk.Canvas(
+            canvas_container,
+            bg="white",
+            highlightthickness=0,
+            bd=0,
+            height=self.DROPDOWN_LIST_HEIGHT,
+        )
+        scrollbar = tk.Scrollbar(
+            scrollbar_container,
+            orient="vertical",
+            command=canvas.yview,
+            width=18,
+            activebackground="#6f8cab",
+            bg="#9fb6cc",
+            troughcolor="#e7eef5",
+            relief="solid",
+            bd=1,
+        )
+        self.dropdown_canvas = canvas
+        self.dropdown_scrollbar = scrollbar
+        self.dropdown_list_frame = tk.Frame(canvas, bg="white")
+
+        self.dropdown_list_frame.bind(
+            "<Configure>",
+            lambda _event: self.refresh_dropdown_scrollbar(),
+        )
+
+        self.dropdown_canvas_window = canvas.create_window((0, 0), window=self.dropdown_list_frame, anchor="nw")
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.bind("<Configure>", self.on_dropdown_canvas_configure)
+        self.bind_dropdown_scroll_events(canvas)
+        self.bind_dropdown_scroll_events(self.dropdown_list_frame)
+        self.bind_dropdown_scroll_events(self.dropdown_popup)
+
+        canvas.pack(fill="both", expand=True)
+        scrollbar.pack(fill="y", expand=True, padx=2, pady=2)
+
+        self.rebuild_dropdown_items()
+        if self.filter_trace_id is None and self.filter_query is not None:
+            self.filter_trace_id = self.filter_query.trace_add(
+                "write",
+                lambda *_args: self.rebuild_dropdown_items(),
+            )
+        if self.global_click_bind_id is None:
+            self.global_click_bind_id = self.root.bind("<Button-1>", self.handle_global_click, add="+")
+        self.dropdown_popup.bind("<Escape>", self.close_dropdown_popup)
+        self.dropdown_popup.protocol("WM_DELETE_WINDOW", self.close_dropdown_popup)
+        search_entry.focus_set()
 
     def update_metrics(self, _event=None) -> None:
         selected_rows = self.get_selected_rows()
@@ -230,7 +499,7 @@ class Dashboard:
         for part in self.spare_parts:
             self.selected_parts[part] = tk.BooleanVar(value=(part == "ALL"))
 
-        spare_parts_dropdown = tk.Menubutton(
+        spare_parts_dropdown = tk.Button(
             dropdown_frame,
             textvariable=self.selected_parts_label,
             width=32,
@@ -242,19 +511,11 @@ class Dashboard:
             relief="solid",
             bd=1,
             anchor="w",
-            direction="below",
             padx=10,
             pady=6,
+            command=lambda: self.open_filter_dropdown(spare_parts_dropdown),
         )
         spare_parts_dropdown.pack(anchor="w", pady=(6, 0))
-        spare_parts_menu = tk.Menu(spare_parts_dropdown, tearoff=0)
-        spare_parts_dropdown.configure(menu=spare_parts_menu)
-        for part in self.spare_parts:
-            spare_parts_menu.add_checkbutton(
-                label=part,
-                variable=self.selected_parts[part],
-                command=lambda selected_part=part: self.on_spare_part_toggle(selected_part),
-            )
 
         metrics_panel = tk.Frame(
             panel,
