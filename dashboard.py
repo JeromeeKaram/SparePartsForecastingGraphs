@@ -371,7 +371,7 @@ class Dashboard:
         selected_rows = self.get_selected_rows()
         totals = {
             "Inventory Available": sum(item["Stock"] for item in selected_rows),
-            "Inventory Consumption": sum(item["Used Today"] for item in selected_rows),
+            "Inventory Consumed": sum(item["Used Today"] for item in selected_rows),
             "Upcoming Inventory In Next 30 days": sum(item["Reorder Level"] for item in selected_rows),
             "Upcoming Consumption In Next 30 days": sum(item["Lead Time Days"] for item in selected_rows),
             "Inventory Selected": len(selected_rows),
@@ -392,7 +392,7 @@ class Dashboard:
         if title == "Inventory Available":
             canvas.create_rectangle(18, 22, 42, 40, outline="#3f6ea8", width=2)
             canvas.create_line(18, 28, 42, 28, fill="#3f6ea8", width=2)
-        elif title == "Inventory Consumption":
+        elif title == "Inventory Consumed":
             canvas.create_arc(16, 16, 44, 44, start=20, extent=300, style="arc", outline="#3f8f63", width=3)
             canvas.create_line(30, 30, 38, 22, fill="#3f8f63", width=3)
         elif title == "Upcoming Inventory In Next 30 days":
@@ -479,7 +479,7 @@ class Dashboard:
 
         tk.Label(
             subheader_row,
-            text="Inventory Overview of Inventory Available Vs Inventory Consumption",
+            text="Inventory Overview of Inventory Available Vs Inventory Consumed",
             font=("Segoe UI", 11),
             fg="#5b6b82",
             bg="white",
@@ -532,7 +532,7 @@ class Dashboard:
         metrics.pack(fill="x")
         self.build_metric_card(metrics, "Inventory Selected", "0", "#e8f5f7")
         self.build_metric_card(metrics, "Inventory Available", "0", "#f7ece7")
-        self.build_metric_card(metrics, "Inventory Consumption", "0", "#e3f7e8")
+        self.build_metric_card(metrics, "Inventory Consumed", "0", "#e3f7e8")
         self.build_metric_card(metrics, "Upcoming Inventory In Next 30 days", "0", "#dcecff")
         self.build_metric_card(metrics, "Upcoming Consumption In Next 30 days", "0", "#fffbea")
 
