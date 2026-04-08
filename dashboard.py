@@ -1,7 +1,7 @@
 import tkinter as tk
 import ctypes
 from bar_graph import InventoryByItemBarGraph, MonthlyBarGraph
-from data_source import load_inventory_data
+from data_source import load_distinct_part_numbers, load_inventory_data
 from gauge_chart import InventoryGaugeChart
 
 
@@ -12,7 +12,7 @@ class Dashboard:
 
     def __init__(self) -> None:
         self.rows = self.prepare_data()
-        self.spare_parts = ["ALL"] + [item["Item"] for item in self.rows]
+        self.spare_parts = ["ALL"] + self.prepare_spare_parts()
         self.selected_parts: dict[str, tk.BooleanVar] = {}
         self.selected_parts_label: tk.StringVar | None = None
         self.filter_query: tk.StringVar | None = None
@@ -60,6 +60,9 @@ class Dashboard:
             row["Status"] = "Low Stock" if row["Stock"] <= row["Reorder Level"] else "Healthy"
             enriched.append(row)
         return enriched
+
+    def prepare_spare_parts(self) -> list[str]:
+        return load_distinct_part_numbers()
 
     def get_selected_rows(self) -> list[dict]:
         if self.selected_parts.get("ALL", tk.BooleanVar(value=True)).get():
@@ -115,12 +118,22 @@ class Dashboard:
     def get_filtered_parts(self) -> list[str]:
         query = self.filter_query.get().strip().lower() if self.filter_query is not None else ""
         if len(query) < 2:
-            return self.spare_parts
-        return [
-            part
-            for part in self.spare_parts
-            if query in part.lower()
-        ]
+            filtered_parts = self.spare_parts
+        else:
+            filtered_parts = [
+                part
+                for part in self.spare_parts
+                if query in part.lower()
+            ]
+
+        return sorted(
+            filtered_parts,
+            key=lambda part: (
+                part != "ALL" and not self.selected_parts[part].get(),
+                part != "ALL",
+                self.spare_parts.index(part),
+            ),
+        )
 
     def rebuild_dropdown_items(self) -> None:
         if self.dropdown_list_frame is None:
@@ -372,8 +385,12 @@ class Dashboard:
         totals = {
             "Inventory Available": sum(item["Stock"] for item in selected_rows),
             "Inventory Consumed": sum(item["Used Today"] for item in selected_rows),
-            "Upcoming Inventory In Next 30 days": sum(item["Reorder Level"] for item in selected_rows),
-            "Upcoming Consumption In Next 30 days": sum(item["Lead Time Days"] for item in selected_rows),
+            "Inventory Stocked In Last 30 Days": sum(
+                item.get("Available In Last 30 Days", 0) for item in selected_rows
+            ),
+            "Upcoming Consumption In Next 30 days": sum(
+                item.get("Forecast Consumption Next 30 Days", 0) for item in selected_rows
+            ),
             "Inventory Selected": len(selected_rows),
         }
         for label, value in totals.items():
@@ -395,7 +412,7 @@ class Dashboard:
         elif title == "Inventory Consumed":
             canvas.create_arc(16, 16, 44, 44, start=20, extent=300, style="arc", outline="#3f8f63", width=3)
             canvas.create_line(30, 30, 38, 22, fill="#3f8f63", width=3)
-        elif title == "Upcoming Inventory In Next 30 days":
+        elif title == "Inventory Stocked In Last 30 Days":
             canvas.create_polygon(30, 14, 46, 44, 14, 44, fill="#d47a64", outline="")
             canvas.create_text(30, 35, text="!", fill="#ffffff", font=("Segoe UI", 14, "bold"))
         elif title == "Upcoming Consumption In Next 30 days":
@@ -533,7 +550,7 @@ class Dashboard:
         self.build_metric_card(metrics, "Inventory Selected", "0", "#e8f5f7")
         self.build_metric_card(metrics, "Inventory Available", "0", "#f7ece7")
         self.build_metric_card(metrics, "Inventory Consumed", "0", "#e3f7e8")
-        self.build_metric_card(metrics, "Upcoming Inventory In Next 30 days", "0", "#dcecff")
+        self.build_metric_card(metrics, "Inventory Stocked In Last 30 Days", "0", "#dcecff")
         self.build_metric_card(metrics, "Upcoming Consumption In Next 30 days", "0", "#fffbea")
 
         chart_panel = tk.Frame(

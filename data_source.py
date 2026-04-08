@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+import csv
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+
+FORECAST_FILE = Path(__file__).with_name("ml_forecast_weekly_NovDec25.csv")
+PARTS_AVAILABLE_FILE = Path(__file__).with_name("ml_Parts_Available_NovDec25.csv")
 
 MOCK_INVENTORY_DATA = [
     {"Item": "5313006CL7", "Category": "Raw Material", "Stock": 140, "Reorder Level": 100, "Used Today": 18, "Team": "Line A", "Lead Time Days": 5},
@@ -29,11 +36,212 @@ MOCK_INVENTORY_DATA = [
 ]
 
 
+def load_distinct_part_numbers() -> list[str]:
+    """Return distinct part numbers from the forecast data file."""
+    try:
+        return [row["Item"] for row in load_inventory_data(use_mock=False)]
+    except NotImplementedError:
+        return []
+
+
+def load_inventory_data_from_forecast() -> list[dict]:
+    """Build dashboard inventory rows from the forecast file."""
+    if not FORECAST_FILE.exists():
+        return []
+
+    availability_by_part = load_parts_availability()
+    recent_availability_by_part = load_parts_availability_last_30_days()
+    forecast_window_by_part = load_forecast_window_metrics()
+    grouped_parts: dict[str, dict[str, float | int]] = {}
+    with FORECAST_FILE.open(newline="", encoding="utf-8-sig") as csv_file:
+        reader = csv.DictReader(csv_file)
+        if "part_no" not in (reader.fieldnames or []):
+            return []
+
+        for row in reader:
+            part_no = (row.get("part_no") or "").strip()
+            if not part_no:
+                continue
+
+            part_metrics = grouped_parts.setdefault(
+                part_no,
+                {
+                    "weeks": 0,
+                    "predicted_total": 0.0,
+                    "predicted_mean": 0.0,
+                    "predicted_p80": 0.0,
+                },
+            )
+            part_metrics["weeks"] += 1
+            part_metrics["predicted_total"] += float(row.get("predicted_qty_total") or 0)
+            part_metrics["predicted_mean"] += float(row.get("predicted_qty_mean") or 0)
+            part_metrics["predicted_p80"] += float(row.get("predicted_qty_p80") or 0)
+
+    inventory_rows: list[dict] = []
+    for part_no in sorted(grouped_parts):
+        part_metrics = grouped_parts[part_no]
+        weeks = max(int(part_metrics["weeks"]), 1)
+        avg_daily_usage = max(round(float(part_metrics["predicted_mean"]) / weeks), 1)
+        reorder_level = max(round(float(part_metrics["predicted_p80"]) / weeks), avg_daily_usage)
+        availability = availability_by_part.get(part_no, {})
+        recent_availability = recent_availability_by_part.get(part_no, {})
+        consumed = int(availability.get("Consumed", avg_daily_usage))
+        stock = int(
+            availability.get(
+                "Available",
+                max(round(float(part_metrics["predicted_total"]) * 1.5), reorder_level + avg_daily_usage),
+            )
+        )
+        inventory_rows.append(
+            {
+                "Item": part_no,
+                "Category": "Forecasted Parts",
+                "Stock": stock,
+                "Reorder Level": reorder_level,
+                "Used Today": consumed,
+                "Available In Last 30 Days": int(recent_availability.get("Available", 0)),
+                "Forecast Requirement Next 30 Days": int(
+                    forecast_window_by_part.get(part_no, {}).get("Forecast Requirement", 0)
+                ),
+                "Forecast Consumption Next 30 Days": int(
+                    forecast_window_by_part.get(part_no, {}).get("Forecast Consumption", 0)
+                ),
+                "Team": "Forecast",
+                "Lead Time Days": (sum(ord(char) for char in part_no) % 9) + 2,
+            }
+        )
+
+    return inventory_rows
+
+
+def load_parts_availability() -> dict[str, dict[str, int]]:
+    """Return cumulative available and consumed quantities by part number through today."""
+    return _load_parts_availability_in_window()
+
+
+def load_parts_availability_last_30_days() -> dict[str, dict[str, int]]:
+    """Return cumulative available and consumed quantities by part number for the latest 30-day availability window."""
+    window_end = min(date.today(), _get_parts_availability_max_date() or date.today())
+    return _load_parts_availability_in_window(
+        start_date=window_end - timedelta(days=29),
+        end_date=window_end,
+    )
+
+
+def _get_parts_availability_max_date() -> date | None:
+    """Return the most recent availability date present in the parts file."""
+    if not PARTS_AVAILABLE_FILE.exists():
+        return None
+
+    max_date: date | None = None
+    with PARTS_AVAILABLE_FILE.open(newline="", encoding="utf-8-sig") as csv_file:
+        reader = csv.DictReader(csv_file)
+        if "week" not in (reader.fieldnames or []):
+            return None
+
+        for row in reader:
+            week_value = (row.get("week") or "").strip()
+            try:
+                week_date = datetime.strptime(week_value, "%m/%d/%Y").date()
+            except ValueError:
+                continue
+
+            if max_date is None or week_date > max_date:
+                max_date = week_date
+
+    return max_date
+
+
+def _load_parts_availability_in_window(
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> dict[str, dict[str, int]]:
+    """Return summed available and consumed quantities by part number within the given date window."""
+    if not PARTS_AVAILABLE_FILE.exists():
+        return {}
+
+    availability_by_part: dict[str, dict[str, int]] = {}
+    with PARTS_AVAILABLE_FILE.open(newline="", encoding="utf-8-sig") as csv_file:
+        reader = csv.DictReader(csv_file)
+        fieldnames = set(reader.fieldnames or [])
+        if not {"part_no", "Available", "Consumed"}.issubset(fieldnames):
+            return {}
+
+        for row in reader:
+            part_no = (row.get("part_no") or "").strip()
+            if not part_no:
+                continue
+
+            week_value = (row.get("week") or "").strip()
+            try:
+                week_date = datetime.strptime(week_value, "%m/%d/%Y").date()
+            except ValueError:
+                continue
+
+            if start_date is not None and week_date < start_date:
+                continue
+            if end_date is not None and week_date > end_date:
+                continue
+
+            part_totals = availability_by_part.setdefault(
+                part_no,
+                {"Available": 0, "Consumed": 0},
+            )
+            part_totals["Available"] += int(float(row.get("Available") or 0))
+            part_totals["Consumed"] += int(float(row.get("Consumed") or 0))
+
+    return availability_by_part
+
+
+def load_forecast_window_metrics() -> dict[str, dict[str, int]]:
+    """Return next-30-day forecast requirement and consumption sums by part."""
+    if not FORECAST_FILE.exists():
+        return {}
+
+    start_date = date.today() + timedelta(days=1)
+    end_date = start_date + timedelta(days=29)
+    forecast_by_part: dict[str, dict[str, int]] = {}
+
+    with FORECAST_FILE.open(newline="", encoding="utf-8-sig") as csv_file:
+        reader = csv.DictReader(csv_file)
+        fieldnames = {name.lower() for name in (reader.fieldnames or [])}
+        required_columns = {"week", "part_no", "forecast_requirement", "forecast_consumption"}
+        if not required_columns.issubset(fieldnames):
+            return {}
+
+        for row in reader:
+            part_no = (row.get("part_no") or "").strip()
+            if not part_no:
+                continue
+
+            week_value = (row.get("week") or "").strip()
+            try:
+                week_date = datetime.strptime(week_value, "%m/%d/%Y").date()
+            except ValueError:
+                continue
+
+            if week_date < start_date or week_date > end_date:
+                continue
+
+            part_totals = forecast_by_part.setdefault(
+                part_no,
+                {"Forecast Requirement": 0, "Forecast Consumption": 0},
+            )
+            part_totals["Forecast Requirement"] += int(float(row.get("Forecast_Requirement") or 0))
+            part_totals["Forecast Consumption"] += int(float(row.get("Forecast_Consumption") or 0))
+
+    return forecast_by_part
+
+
 def load_inventory_data(use_mock: bool = True) -> list[dict]:
     """Return inventory data for the dashboard.
 
     Replace the mock branch with a database/API implementation when real data is ready.
     """
+    forecast_rows = load_inventory_data_from_forecast()
+    if forecast_rows:
+        return forecast_rows
+
     if use_mock:
         return [row.copy() for row in MOCK_INVENTORY_DATA]
 
