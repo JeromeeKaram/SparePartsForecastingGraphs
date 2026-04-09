@@ -9,8 +9,8 @@ class InventoryGaugeChart:
 
         width = max(canvas.winfo_width(), 280)
         height = max(canvas.winfo_height(), 220)
-        title_y = 1
-        gauge_top_padding = 52
+        title_y = 2
+        gauge_top_padding = 76
         gauge_bottom_padding = 54
         canvas.create_text(
             width / 2,
@@ -38,7 +38,7 @@ class InventoryGaugeChart:
 
         canvas.create_text(
             width - 8,
-            18,
+            28,
             text=f"Inventory: {total_inventory}",
             anchor="ne",
             font=("Segoe UI", 10),
@@ -46,7 +46,7 @@ class InventoryGaugeChart:
         )
         canvas.create_text(
             width - 8,
-            36,
+            46,
             text=f"Consumption: {total_sales}",
             anchor="ne",
             font=("Segoe UI", 10),

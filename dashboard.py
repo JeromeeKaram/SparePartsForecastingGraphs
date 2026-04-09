@@ -564,7 +564,7 @@ class Dashboard:
         )
         chart_panel.pack(fill="x", pady=(0, 10))
 
-        chart_frame = tk.Frame(chart_panel, bg="white", padx=12, pady=12, height=200)
+        chart_frame = tk.Frame(chart_panel, bg="white", padx=0, pady=0, height=200)
         chart_frame.pack(fill="x", expand=False)
         chart_frame.pack_propagate(False)
 
@@ -592,11 +592,11 @@ class Dashboard:
         lower_row = tk.Frame(lower_panel, bg="#f6f8fb")
         lower_row.pack(fill="both", expand=True)
 
-        fuel_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14, width=340)
-        fuel_frame.pack(side="left", fill="both", expand=False, padx=(0, 8))
+        fuel_frame = tk.Frame(lower_row, bg="white", padx=0, pady=0, width=340)
+        fuel_frame.pack(side="left", fill="both", expand=False, padx=0)
         fuel_frame.pack_propagate(False)
 
-        middle_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14)
+        middle_frame = tk.Frame(lower_row, bg="white", padx=0, pady=0)
         middle_frame.pack(side="left", fill="both", expand=True, padx=8)
 
         self.fuel_canvas = tk.Canvas(
@@ -604,7 +604,7 @@ class Dashboard:
             bg="white",
             highlightthickness=0,
             bd=0,
-            height=240,
+            height=280,
         )
         self.fuel_canvas.pack(fill="both", expand=True)
         self.fuel_canvas.bind("<Configure>", lambda _event: self.gauge_chart.draw(self.fuel_canvas, self.get_selected_rows()))

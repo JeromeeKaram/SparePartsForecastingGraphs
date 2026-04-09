@@ -41,12 +41,12 @@ class MonthlyBarGraph:
         height = max(canvas.winfo_height(), 210)
         left_pad = 56
         right_pad = 24
-        top_pad = 52
+        top_pad = 64
         bottom_pad = 56
 
         canvas.create_text(
             width / 2,
-            14,
+            6,
             text="Inventory Available Vs Inventory Consumed",
             anchor="n",
             font=("Segoe UI", 12, "bold"),
@@ -120,7 +120,7 @@ class MonthlyBarGraph:
             ("Inventory Consumed", "#51b37f"),
         ]
         legend_x = chart_right - 170
-        legend_y = 10
+        legend_y = 24
         for label, color in legend_items:
             canvas.create_rectangle(legend_x, legend_y, legend_x + 12, legend_y + 12, fill=color, outline="")
             canvas.create_text(
@@ -164,7 +164,7 @@ class InventoryByItemBarGraph:
 
         canvas.create_text(
             width / 2,
-            10,
+            2,
             text="Inventory by Item",
             anchor="n",
             font=("Segoe UI", 12, "bold"),
@@ -220,7 +220,7 @@ class InventoryByItemBarGraph:
 
         canvas.create_text(
             (chart_left + chart_right) / 2,
-            height - 10,
+            height - 18,
             text="Stock",
             anchor="s",
             font=("Segoe UI", 8, "bold"),
