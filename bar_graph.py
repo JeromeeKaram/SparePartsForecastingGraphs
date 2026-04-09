@@ -135,27 +135,43 @@ class MonthlyBarGraph:
 
 
 class InventoryByItemBarGraph:
+    MAX_VISIBLE_ITEMS = 10
+
+    def _get_rows_to_plot(self, selected_rows: list[dict]) -> tuple[list[dict], int]:
+        sorted_rows = sorted(
+            selected_rows,
+            key=lambda row: row.get("Stock", 0),
+            reverse=True,
+        )
+        hidden_count = max(len(sorted_rows) - self.MAX_VISIBLE_ITEMS, 0)
+        return sorted_rows[: self.MAX_VISIBLE_ITEMS], hidden_count
+
+    def _shorten_label(self, item_label: str, limit: int = 16) -> str:
+        if len(item_label) <= limit:
+            return item_label
+        return f"{item_label[: limit - 3]}..."
+
     def draw(self, canvas: tk.Canvas, selected_rows: list[dict], all_rows: list[dict]) -> None:
         canvas.delete("all")
         canvas.update_idletasks()
 
         width = max(canvas.winfo_width(), 420)
         height = max(canvas.winfo_height(), 220)
-        left_pad = 130
-        right_pad = 24
-        top_pad = 38
-        bottom_pad = 18
+        left_pad = 120
+        right_pad = 40
+        top_pad = 46
+        bottom_pad = 34
 
         canvas.create_text(
             width / 2,
-            0,
+            10,
             text="Inventory by Item",
             anchor="n",
             font=("Segoe UI", 12, "bold"),
             fill="#24344d",
         )
 
-        rows_to_plot = all_rows if len(selected_rows) != 1 else selected_rows
+        rows_to_plot, hidden_count = self._get_rows_to_plot(selected_rows)
         if not rows_to_plot:
             canvas.create_text(
                 width / 2,
@@ -177,13 +193,28 @@ class InventoryByItemBarGraph:
         max_value = max(max_value, 1)
 
         canvas.create_line(chart_left, chart_top, chart_left, chart_bottom, fill="#9aa7b8", width=1)
+        canvas.create_line(chart_left, chart_bottom, chart_right, chart_bottom, fill="#9aa7b8", width=1)
+
+        steps = 4
+        for step in range(1, steps + 1):
+            x = chart_left + (chart_width * step / steps)
+            value = int(max_value * step / steps)
+            canvas.create_line(x, chart_top, x, chart_bottom, fill="#dbe4ef", width=1)
+            canvas.create_text(
+                x,
+                chart_bottom + 8,
+                text=str(value),
+                anchor="n",
+                font=("Segoe UI", 8),
+                fill="#6b778c",
+            )
 
         row_height = chart_height / len(rows_to_plot)
-        bar_height = min(20, row_height * 0.58)
+        bar_height = min(22, row_height * 0.62)
 
         for index, row in enumerate(rows_to_plot):
             y = chart_top + row_height * index + (row_height / 2)
-            bar_width = (row["Stock"] / max_value) * (chart_width - 12)
+            bar_width = (row["Stock"] / max_value) * (chart_width - 16)
             x0 = chart_left
             x1 = chart_left + bar_width
             y0 = y - (bar_height / 2)
@@ -192,17 +223,36 @@ class InventoryByItemBarGraph:
             canvas.create_text(
                 chart_left - 10,
                 y,
-                text=row["Item"],
+                text=self._shorten_label(row["Item"]),
                 anchor="e",
                 font=("Segoe UI", 9),
                 fill="#445069",
             )
             canvas.create_rectangle(x0, y0, x1, y1, fill="#5b8def", outline="")
+            label_x = min(x1 + 8, chart_right - 4)
+            label_anchor = "w" if x1 + 8 < chart_right - 4 else "e"
             canvas.create_text(
-                x1 + 8,
+                label_x,
                 y,
                 text=str(row["Stock"]),
-                anchor="w",
+                anchor=label_anchor,
                 font=("Segoe UI", 9, "bold"),
                 fill="#355caa",
             )
+
+        summary_text = (
+            f"Showing top {len(rows_to_plot)} items by stock"
+            if hidden_count
+            else f"Showing {len(rows_to_plot)} selected items"
+        )
+        if hidden_count:
+            summary_text += f" ({hidden_count} more hidden)"
+
+        canvas.create_text(
+            chart_left,
+            height - 10,
+            text=summary_text,
+            anchor="sw",
+            font=("Segoe UI", 8),
+            fill="#6b778c",
+        )

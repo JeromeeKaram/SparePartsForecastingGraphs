@@ -388,8 +388,8 @@ class Dashboard:
             "Inventory Stocked In Last 30 Days": sum(
                 item.get("Available In Last 30 Days", 0) for item in selected_rows
             ),
-            "Upcoming Consumption In Next 30 days": sum(
-                item.get("Forecast Consumption Next 30 Days", 0) for item in selected_rows
+            "Upcoming Requirement In Next 30 Days": sum(
+                item.get("Forecast Requirement Next 30 Days", 0) for item in selected_rows
             ),
             "Inventory Selected": len(selected_rows),
         }
@@ -415,7 +415,7 @@ class Dashboard:
         elif title == "Inventory Stocked In Last 30 Days":
             canvas.create_polygon(30, 14, 46, 44, 14, 44, fill="#d47a64", outline="")
             canvas.create_text(30, 35, text="!", fill="#ffffff", font=("Segoe UI", 14, "bold"))
-        elif title == "Upcoming Consumption In Next 30 days":
+        elif title == "Upcoming Requirement In Next 30 Days":
             canvas.create_oval(16, 16, 44, 44, outline="#8b68b3", width=3)
             canvas.create_line(30, 30, 30, 21, fill="#8b68b3", width=3)
             canvas.create_line(30, 30, 38, 34, fill="#8b68b3", width=3)
@@ -551,7 +551,7 @@ class Dashboard:
         self.build_metric_card(metrics, "Inventory Available", "0", "#f7ece7")
         self.build_metric_card(metrics, "Inventory Consumed", "0", "#e3f7e8")
         self.build_metric_card(metrics, "Inventory Stocked In Last 30 Days", "0", "#dcecff")
-        self.build_metric_card(metrics, "Upcoming Consumption In Next 30 days", "0", "#fffbea")
+        self.build_metric_card(metrics, "Upcoming Requirement In Next 30 Days", "0", "#fffbea")
 
         chart_panel = tk.Frame(
             panel,

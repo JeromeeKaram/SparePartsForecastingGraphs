@@ -103,9 +103,6 @@ def load_inventory_data_from_forecast() -> list[dict]:
                 "Forecast Requirement Next 30 Days": int(
                     forecast_window_by_part.get(part_no, {}).get("Forecast Requirement", 0)
                 ),
-                "Forecast Consumption Next 30 Days": int(
-                    forecast_window_by_part.get(part_no, {}).get("Forecast Consumption", 0)
-                ),
                 "Team": "Forecast",
                 "Lead Time Days": (sum(ord(char) for char in part_no) % 9) + 2,
             }
@@ -194,7 +191,7 @@ def _load_parts_availability_in_window(
 
 
 def load_forecast_window_metrics() -> dict[str, dict[str, int]]:
-    """Return next-30-day forecast requirement and consumption sums by part."""
+    """Return next-30-day forecast requirement sums by part."""
     if not FORECAST_FILE.exists():
         return {}
 
@@ -205,7 +202,7 @@ def load_forecast_window_metrics() -> dict[str, dict[str, int]]:
     with FORECAST_FILE.open(newline="", encoding="utf-8-sig") as csv_file:
         reader = csv.DictReader(csv_file)
         fieldnames = {name.lower() for name in (reader.fieldnames or [])}
-        required_columns = {"week", "part_no", "forecast_requirement", "forecast_consumption"}
+        required_columns = {"week", "part_no", "forecast_requirement"}
         if not required_columns.issubset(fieldnames):
             return {}
 
@@ -225,10 +222,9 @@ def load_forecast_window_metrics() -> dict[str, dict[str, int]]:
 
             part_totals = forecast_by_part.setdefault(
                 part_no,
-                {"Forecast Requirement": 0, "Forecast Consumption": 0},
+                {"Forecast Requirement": 0},
             )
             part_totals["Forecast Requirement"] += int(float(row.get("Forecast_Requirement") or 0))
-            part_totals["Forecast Consumption"] += int(float(row.get("Forecast_Consumption") or 0))
 
     return forecast_by_part
 
