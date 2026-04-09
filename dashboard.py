@@ -587,11 +587,10 @@ class Dashboard:
             highlightthickness=1,
             bd=0,
         )
-        lower_panel.pack(fill="x", pady=(0, 0))
+        lower_panel.pack(fill="both", expand=True, pady=(0, 0))
 
-        lower_row = tk.Frame(lower_panel, bg="#f6f8fb", height=270)
-        lower_row.pack(fill="x", expand=False)
-        lower_row.pack_propagate(False)
+        lower_row = tk.Frame(lower_panel, bg="#f6f8fb")
+        lower_row.pack(fill="both", expand=True)
 
         fuel_frame = tk.Frame(lower_row, bg="white", padx=14, pady=14, width=340)
         fuel_frame.pack(side="left", fill="both", expand=False, padx=(0, 8))

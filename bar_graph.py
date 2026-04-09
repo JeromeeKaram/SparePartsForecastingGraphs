@@ -160,7 +160,7 @@ class InventoryByItemBarGraph:
         left_pad = 120
         right_pad = 40
         top_pad = 46
-        bottom_pad = 34
+        bottom_pad = 50
 
         canvas.create_text(
             width / 2,
@@ -195,6 +195,15 @@ class InventoryByItemBarGraph:
         canvas.create_line(chart_left, chart_top, chart_left, chart_bottom, fill="#9aa7b8", width=1)
         canvas.create_line(chart_left, chart_bottom, chart_right, chart_bottom, fill="#9aa7b8", width=1)
 
+        canvas.create_text(
+            chart_left,
+            chart_bottom + 8,
+            text="0",
+            anchor="n",
+            font=("Segoe UI", 8),
+            fill="#6b778c",
+        )
+
         steps = 4
         for step in range(1, steps + 1):
             x = chart_left + (chart_width * step / steps)
@@ -208,6 +217,15 @@ class InventoryByItemBarGraph:
                 font=("Segoe UI", 8),
                 fill="#6b778c",
             )
+
+        canvas.create_text(
+            (chart_left + chart_right) / 2,
+            height - 10,
+            text="Stock",
+            anchor="s",
+            font=("Segoe UI", 8, "bold"),
+            fill="#6b778c",
+        )
 
         row_height = chart_height / len(rows_to_plot)
         bar_height = min(22, row_height * 0.62)
@@ -249,10 +267,10 @@ class InventoryByItemBarGraph:
             summary_text += f" ({hidden_count} more hidden)"
 
         canvas.create_text(
-            chart_left,
-            height - 10,
+            chart_right,
+            28,
             text=summary_text,
-            anchor="sw",
+            anchor="ne",
             font=("Segoe UI", 8),
             fill="#6b778c",
         )
