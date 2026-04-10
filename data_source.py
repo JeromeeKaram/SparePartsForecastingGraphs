@@ -116,6 +116,55 @@ def load_parts_availability() -> dict[str, dict[str, int]]:
     return _load_parts_availability_in_window()
 
 
+def load_weekly_availability_series(
+    part_numbers: set[str] | None = None,
+) -> list[dict[str, int | str]]:
+    """Return weekly available and consumed totals for the selected part numbers."""
+    if not PARTS_AVAILABLE_FILE.exists():
+        return []
+
+    weekly_totals: dict[date, dict[str, int]] = {}
+    with PARTS_AVAILABLE_FILE.open(newline="", encoding="utf-8-sig") as csv_file:
+        reader = csv.DictReader(csv_file)
+        fieldnames = set(reader.fieldnames or [])
+        if not {"week", "part_no", "Available", "Consumed"}.issubset(fieldnames):
+            return []
+
+        for row in reader:
+            part_no = (row.get("part_no") or "").strip()
+            if not part_no:
+                continue
+            if part_numbers is not None and part_no not in part_numbers:
+                continue
+
+            week_value = (row.get("week") or "").strip()
+            try:
+                week_date = datetime.strptime(week_value, "%m/%d/%Y").date()
+            except ValueError:
+                continue
+
+            week_bucket = weekly_totals.setdefault(
+                week_date,
+                {"Available": 0, "Consumed": 0},
+            )
+            week_bucket["Available"] += int(float(row.get("Available") or 0))
+            week_bucket["Consumed"] += int(float(row.get("Consumed") or 0))
+
+    weekly_rows = []
+    for week_date in sorted(weekly_totals):
+        week_bucket = weekly_totals[week_date]
+        weekly_rows.append(
+            {
+                "Period": f"Week of {week_date.strftime('%b')} {week_date.day}",
+                "Year": str(week_date.year),
+                "Inventory": week_bucket["Available"],
+                "Consumption": week_bucket["Consumed"],
+            }
+        )
+
+    return weekly_rows
+
+
 def load_parts_availability_last_30_days() -> dict[str, dict[str, int]]:
     """Return cumulative available and consumed quantities by part number for the latest 30-day availability window."""
     window_end = min(date.today(), _get_parts_availability_max_date() or date.today())

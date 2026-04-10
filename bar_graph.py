@@ -1,37 +1,69 @@
 from datetime import date, timedelta
 
 import tkinter as tk
+from data_source import load_weekly_availability_series
 
 
 class MonthlyBarGraph:
     START_DATE = date(2026, 1, 1)
+    WINDOW_SIZE = 5
 
-    def get_day_labels(self) -> list[str]:
-        return [
-            f"{(self.START_DATE + timedelta(days=offset)).strftime('%b')} {(self.START_DATE + timedelta(days=offset)).day} {(self.START_DATE + timedelta(days=offset)).year}"
-            for offset in range(7)
-        ]
+    def __init__(self) -> None:
+        self.window_offset = 0
 
-    def get_monthly_data(self, selected_rows: list[dict]) -> list[dict]:
+    def _get_fallback_data(self, selected_rows: list[dict]) -> list[dict]:
         if not selected_rows:
             return []
 
         total_stock = sum(item["Stock"] for item in selected_rows)
         total_consumption = sum(item["Used Today"] for item in selected_rows)
-        day_labels = self.get_day_labels()
+        return [
+            {
+                "Period": f"Week of {(self.START_DATE + timedelta(weeks=offset)).strftime('%b')} {(self.START_DATE + timedelta(weeks=offset)).day}",
+                "Year": str((self.START_DATE + timedelta(weeks=offset)).year),
+                "Inventory": max(total_stock - (offset * total_consumption * 7), 0),
+                "Consumption": max(total_consumption * 7, 1),
+            }
+            for offset in range(7)
+        ]
 
-        daily_data = []
-        for index, day in enumerate(day_labels):
-            daily_consumption = max(total_consumption + (index * 2), 1)
-            inventory_value = max(total_stock - (index * daily_consumption), 0)
-            daily_data.append(
-                {
-                    "Day": day,
-                    "Inventory": inventory_value,
-                    "Consumption": daily_consumption,
-                }
-            )
-        return daily_data
+    def get_full_series(self, selected_rows: list[dict]) -> list[dict]:
+        if not selected_rows:
+            return []
+
+        selected_items = {row["Item"] for row in selected_rows}
+        weekly_data = load_weekly_availability_series(selected_items)
+        if weekly_data:
+            return weekly_data
+        return self._get_fallback_data(selected_rows)
+
+    def _get_windowed_series(self, selected_rows: list[dict]) -> list[dict]:
+        series = self.get_full_series(selected_rows)
+        if len(series) <= self.WINDOW_SIZE:
+            self.window_offset = 0
+            return series
+
+        max_offset = len(series) - self.WINDOW_SIZE
+        self.window_offset = max(0, min(self.window_offset, max_offset))
+        end_index = len(series) - self.window_offset
+        start_index = end_index - self.WINDOW_SIZE
+        return series[start_index:end_index]
+
+    def can_move_backward(self, selected_rows: list[dict]) -> bool:
+        return self.window_offset < max(len(self.get_full_series(selected_rows)) - self.WINDOW_SIZE, 0)
+
+    def can_move_forward(self, selected_rows: list[dict]) -> bool:
+        return self.window_offset > 0
+
+    def move_backward(self, selected_rows: list[dict]) -> None:
+        max_offset = max(len(self.get_full_series(selected_rows)) - self.WINDOW_SIZE, 0)
+        self.window_offset = min(self.window_offset + 1, max_offset)
+
+    def move_forward(self, selected_rows: list[dict]) -> None:
+        self.window_offset = max(self.window_offset - 1, 0)
+
+    def reset_window(self) -> None:
+        self.window_offset = 0
 
     def draw(self, canvas: tk.Canvas, selected_rows: list[dict]) -> None:
         canvas.delete("all")
@@ -39,10 +71,10 @@ class MonthlyBarGraph:
 
         width = max(canvas.winfo_width(), 760)
         height = max(canvas.winfo_height(), 210)
-        left_pad = 56
-        right_pad = 24
+        left_pad = 96
+        right_pad = 64
         top_pad = 64
-        bottom_pad = 56
+        bottom_pad = 70
 
         canvas.create_text(
             width / 2,
@@ -53,7 +85,7 @@ class MonthlyBarGraph:
             fill="#24344d",
         )
 
-        monthly_data = self.get_monthly_data(selected_rows)
+        monthly_data = self._get_windowed_series(selected_rows)
         if not monthly_data:
             canvas.create_text(
                 width / 2,
@@ -88,6 +120,7 @@ class MonthlyBarGraph:
             canvas.create_text(chart_left - 10, y, text=str(value), anchor="e", font=("Segoe UI", 9), fill="#6b778c")
 
         group_width = chart_width / len(monthly_data)
+        bar_gap = 4
         bar_width = max(16, min(32, (group_width - 18) / 2))
 
         for index, row in enumerate(monthly_data):
@@ -96,11 +129,12 @@ class MonthlyBarGraph:
                 ("Inventory Available", row["Inventory"], "#5b8def"),
                 ("Inventory Consumed", row["Consumption"], "#51b37f"),
             ]
-            cluster_left = group_left + 8
-            cluster_right = cluster_left + (2 * bar_width) + 4
+            cluster_width = (2 * bar_width) + bar_gap
+            cluster_left = group_left + max((group_width - cluster_width) / 2, 0)
+            cluster_right = cluster_left + cluster_width
 
             for offset, (_label, value, color) in enumerate(bars):
-                x0 = cluster_left + offset * (bar_width + 4)
+                x0 = cluster_left + offset * (bar_width + bar_gap)
                 x1 = x0 + bar_width
                 bar_height = (value / max_value) * (chart_height - 8)
                 y0 = chart_bottom - bar_height
@@ -109,10 +143,18 @@ class MonthlyBarGraph:
             canvas.create_text(
                 (cluster_left + cluster_right) / 2,
                 chart_bottom + 10,
-                text=row["Day"],
+                text=row["Period"],
                 anchor="n",
                 font=("Segoe UI", 9),
                 fill="#445069",
+            )
+            canvas.create_text(
+                (cluster_left + cluster_right) / 2,
+                chart_bottom + 26,
+                text=row.get("Year", ""),
+                anchor="n",
+                font=("Segoe UI", 8),
+                fill="#6b778c",
             )
 
         legend_items = [
@@ -132,6 +174,19 @@ class MonthlyBarGraph:
                 fill="#445069",
             )
             legend_y += 18
+
+        full_series = self.get_full_series(selected_rows)
+        if len(full_series) > self.WINDOW_SIZE:
+            start_period = monthly_data[0]["Period"]
+            end_period = monthly_data[-1]["Period"]
+            canvas.create_text(
+                chart_left,
+                24,
+                text=f"{start_period} to {end_period}",
+                anchor="nw",
+                font=("Segoe UI", 8),
+                fill="#6b778c",
+            )
 
 
 class InventoryByItemBarGraph:
@@ -160,7 +215,7 @@ class InventoryByItemBarGraph:
         left_pad = 120
         right_pad = 40
         top_pad = 46
-        bottom_pad = 50
+        bottom_pad = 58
 
         canvas.create_text(
             width / 2,
@@ -220,7 +275,7 @@ class InventoryByItemBarGraph:
 
         canvas.create_text(
             (chart_left + chart_right) / 2,
-            height - 18,
+            height - 24,
             text="Stock",
             anchor="s",
             font=("Segoe UI", 8, "bold"),

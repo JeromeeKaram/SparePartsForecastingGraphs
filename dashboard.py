@@ -28,6 +28,8 @@ class Dashboard:
         self.global_click_bind_id: str | None = None
         self.metric_vars: dict[str, tk.StringVar] = {}
         self.chart_canvas: tk.Canvas | None = None
+        self.chart_nav_prev_button: tk.Canvas | None = None
+        self.chart_nav_next_button: tk.Canvas | None = None
         self.fuel_canvas: tk.Canvas | None = None
         self.middle_chart_canvas: tk.Canvas | None = None
         self.bar_graph = MonthlyBarGraph()
@@ -41,6 +43,8 @@ class Dashboard:
         self.selected_parts_label = tk.StringVar(master=self.root, value="ALL")
         self.filter_query = tk.StringVar(master=self.root)
         self.disable_maximize_button()
+        self.root.bind("<Left>", self.show_previous_chart_period)
+        self.root.bind("<Right>", self.show_next_chart_period)
 
     def disable_maximize_button(self) -> None:
         if self.root.tk.call("tk", "windowingsystem") != "win32":
@@ -110,6 +114,7 @@ class Dashboard:
                 self.selected_parts["ALL"].set(True)
 
         self.refresh_selection_label()
+        self.bar_graph.reset_window()
         self.update_metrics()
 
     def on_spare_part_toggle(self, item: str) -> None:
@@ -395,12 +400,75 @@ class Dashboard:
         }
         for label, value in totals.items():
             self.metric_vars[label].set(str(value))
+        self.update_chart_navigation(selected_rows)
         if self.chart_canvas is not None:
             self.bar_graph.draw(self.chart_canvas, selected_rows)
         if self.middle_chart_canvas is not None:
             self.inventory_by_item_graph.draw(self.middle_chart_canvas, selected_rows, self.rows)
         if self.fuel_canvas is not None:
             self.gauge_chart.draw(self.fuel_canvas, selected_rows)
+
+    def update_chart_navigation(self, selected_rows: list[dict] | None = None) -> None:
+        rows = selected_rows if selected_rows is not None else self.get_selected_rows()
+        if self.chart_nav_prev_button is not None:
+            self.set_chart_nav_state(
+                self.chart_nav_prev_button,
+                enabled=self.bar_graph.can_move_backward(rows),
+            )
+        if self.chart_nav_next_button is not None:
+            self.set_chart_nav_state(
+                self.chart_nav_next_button,
+                enabled=self.bar_graph.can_move_forward(rows),
+            )
+
+    def create_chart_nav_button(
+        self,
+        parent: tk.Widget,
+        label: str,
+        command,
+    ) -> tk.Canvas:
+        button = tk.Canvas(
+            parent,
+            width=34,
+            height=34,
+            bg="white",
+            highlightthickness=0,
+            bd=0,
+        )
+        button.create_oval(2, 2, 32, 32, fill="white", outline="#c7d3e3", width=1, tags="circle")
+        button.create_text(17, 17, text=label, fill="#24344d", font=("Segoe UI", 11, "bold"), tags="label")
+        button.bind("<Button-1>", command)
+        button.bind("<Enter>", lambda _event, target=button: self.on_chart_nav_hover(target, entering=True))
+        button.bind("<Leave>", lambda _event, target=button: self.on_chart_nav_hover(target, entering=False))
+        return button
+
+    def set_chart_nav_state(self, button: tk.Canvas, enabled: bool) -> None:
+        button.state = "normal" if enabled else "disabled"
+        outline = "#c7d3e3" if enabled else "#dfe6ef"
+        text_fill = "#24344d" if enabled else "#a8b4c3"
+        button.itemconfigure("circle", fill="white", outline=outline)
+        button.itemconfigure("label", fill=text_fill)
+
+    def on_chart_nav_hover(self, button: tk.Canvas, entering: bool) -> None:
+        if getattr(button, "state", "normal") != "normal":
+            return
+        button.itemconfigure("circle", fill="#eef3f8" if entering else "white")
+
+    def show_previous_chart_period(self, _event=None) -> str | None:
+        selected_rows = self.get_selected_rows()
+        if not self.bar_graph.can_move_backward(selected_rows):
+            return "break"
+        self.bar_graph.move_backward(selected_rows)
+        self.update_metrics()
+        return "break"
+
+    def show_next_chart_period(self, _event=None) -> str | None:
+        selected_rows = self.get_selected_rows()
+        if not self.bar_graph.can_move_forward(selected_rows):
+            return "break"
+        self.bar_graph.move_forward(selected_rows)
+        self.update_metrics()
+        return "break"
 
     def draw_metric_icon(self, canvas: tk.Canvas, title: str) -> None:
         canvas.delete("all")
@@ -577,6 +645,18 @@ class Dashboard:
         )
         self.chart_canvas.pack(fill="both", expand=True)
         self.chart_canvas.bind("<Configure>", lambda _event: self.bar_graph.draw(self.chart_canvas, self.get_selected_rows()))
+        self.chart_nav_prev_button = self.create_chart_nav_button(
+            chart_frame,
+            "<",
+            self.show_previous_chart_period,
+        )
+        self.chart_nav_next_button = self.create_chart_nav_button(
+            chart_frame,
+            ">",
+            self.show_next_chart_period,
+        )
+        self.chart_nav_prev_button.place(relx=0.005, rely=0.5, anchor="w")
+        self.chart_nav_next_button.place(relx=0.995, rely=0.5, anchor="e")
 
         lower_panel = tk.Frame(
             panel,
